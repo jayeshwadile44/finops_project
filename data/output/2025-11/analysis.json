@@ -1,0 +1,210 @@
+{
+  "app_name": "Jugal FinOps App",
+  "month": "2025-11",
+  "document_type": "aws_statement_summary",
+  "confidence_level": "medium",
+  "billing_summary": {
+    "account_number": "779846824010",
+    "statement_number": "2418547761",
+    "statement_date": "December 1 , 2025",
+    "billing_period_start": "November 1",
+    "billing_period_end": "November 30 , 2025",
+    "total_usd": 0.0,
+    "total_inr": 0.0,
+    "currency_conversion_rate": 89.35248
+  },
+  "services": [
+    {
+      "service_name": "AWS Data Transfer",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Location Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Storage Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon EC2 Container Registry (ECR)",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Virtual Private Cloud",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Key Management Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Queue Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Glue",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Secrets Manager",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Notification Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AmazonCloudWatch",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Elastic Compute Cloud",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    }
+  ],
+  "top_services": [],
+  "zero_cost_services": [
+    {
+      "service_name": "AWS Data Transfer",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Location Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Storage Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon EC2 Container Registry (ECR)",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Virtual Private Cloud",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Key Management Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Queue Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Glue",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AWS Secrets Manager",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Simple Notification Service",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "AmazonCloudWatch",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    },
+    {
+      "service_name": "Amazon Elastic Compute Cloud",
+      "total_usd": 0.0,
+      "charges_usd": 0.0,
+      "gst_usd": 0.0,
+      "percentage_of_total": 0.0
+    }
+  ],
+  "concentration_risk": {
+    "is_high": false,
+    "dominant_service": "",
+    "dominant_percentage": 0.0
+  },
+  "recommendations": [
+    {
+      "service": "General",
+      "title": "Deeper Analysis Required",
+      "action_items": [
+        "Recommendations are directional based on statement summary.",
+        "Enable AWS Cost and Usage Report (CUR) for granular insights."
+      ],
+      "priority": "Medium"
+    }
+  ],
+  "month_over_month_observations": [
+    "First month of analysis. No historical comparison available."
+  ],
+  "learning_notes": [],
+  "limitations": []
+}

@@ -1,0 +1,156 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Default: Dark Blue Theme */
+  --color-bg: 11 17 33;
+  --color-card: 22 30 51;
+  --color-card-hover: 26 35 58;
+  --color-border: 42 54 83;
+  --color-border-highlight: 62 78 122;
+  --color-primary: 37 99 235;
+  --color-primary-glow: rgba(37, 99, 235, 0.4);
+  --color-accent: 6 182 212;
+  --color-accent-glow: rgba(6, 182, 212, 0.4);
+  --color-text: 248 250 252;
+  --color-text-muted: 148 163 184;
+  --color-success: 16 185 129;
+  --color-warning: 245 158 11;
+  --color-danger: 239 68 68;
+  --bg-gradient-primary: rgba(37, 99, 235, 0.12);
+  --bg-gradient-secondary: rgba(6, 182, 212, 0.08);
+}
+
+[data-theme='light'] {
+  --color-bg: 248 250 252;
+  --color-card: 255 255 255;
+  --color-card-hover: 241 245 249;
+  --color-border: 226 232 240;
+  --color-border-highlight: 203 213 225;
+  --color-primary: 59 130 246;
+  --color-primary-glow: rgba(59, 130, 246, 0.2);
+  --color-accent: 14 165 233;
+  --color-accent-glow: rgba(14, 165, 233, 0.2);
+  --color-text: 15 23 42;
+  --color-text-muted: 100 116 139;
+  --bg-gradient-primary: rgba(59, 130, 246, 0.05);
+  --bg-gradient-secondary: rgba(14, 165, 233, 0.05);
+}
+
+[data-theme='slate'] {
+  --color-bg: 15 23 42;
+  --color-card: 30 41 59;
+  --color-card-hover: 51 65 85;
+  --color-border: 51 65 85;
+  --color-border-highlight: 71 85 105;
+  --color-primary: 99 102 241;
+  --color-primary-glow: rgba(99, 102, 241, 0.4);
+  --color-accent: 20 184 166;
+  --color-accent-glow: rgba(20, 184, 166, 0.4);
+  --color-text: 248 250 252;
+  --color-text-muted: 148 163 184;
+  --bg-gradient-primary: rgba(99, 102, 241, 0.08);
+  --bg-gradient-secondary: rgba(20, 184, 166, 0.06);
+}
+
+@layer base {
+  body {
+    @apply bg-finops-bg text-finops-text antialiased min-h-screen font-sans overflow-x-hidden;
+    background-image: 
+      radial-gradient(ellipse at 15% 15%, var(--bg-gradient-primary) 0%, transparent 60%),
+      radial-gradient(ellipse at 85% 85%, var(--bg-gradient-secondary) 0%, transparent 60%);
+    background-attachment: fixed;
+  }
+}
+
+@layer components {
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-medium transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm whitespace-nowrap;
+  }
+  
+  .btn-primary {
+    @apply bg-finops-primary text-white hover:bg-blue-500 shadow-md shadow-finops-primary/20 hover:shadow-glow active:scale-95;
+    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  }
+
+  .btn-secondary {
+    @apply bg-finops-card border border-finops-border text-finops-text hover:bg-finops-cardHover hover:border-finops-borderHighlight hover:shadow-md active:scale-95;
+  }
+
+  /* Cards & Panels */
+  .panel {
+    @apply bg-finops-card border border-finops-border rounded-xl shadow-lg transition-all duration-300 overflow-hidden;
+  }
+
+  .glass-panel {
+    @apply panel backdrop-blur-md bg-finops-card/80;
+  }
+  
+  .glass-panel:hover {
+    @apply border-finops-borderHighlight shadow-xl shadow-black/20;
+  }
+
+  /* Form Elements */
+  .form-control {
+    @apply w-full bg-finops-bg/50 border border-finops-border rounded-lg px-4 py-2.5 text-finops-text placeholder-finops-textMuted focus:outline-none focus:ring-2 focus:ring-finops-primary/50 focus:border-finops-primary transition-all duration-200;
+  }
+
+  /* Typography */
+  .heading-sub {
+    @apply text-xs font-semibold tracking-wider uppercase text-finops-textMuted mb-2;
+  }
+
+  /* Status Badges */
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border;
+  }
+  .badge-success {
+    @apply bg-finops-success/10 border-finops-success/30 text-finops-success;
+  }
+  .badge-warning {
+    @apply bg-finops-warning/10 border-finops-warning/30 text-finops-warning;
+  }
+  .badge-danger {
+    @apply bg-finops-danger/10 border-finops-danger/30 text-finops-danger;
+  }
+  .badge-info {
+    @apply bg-finops-primary/10 border-finops-primary/30 text-finops-primary;
+  }
+}
+
+/* Custom Scrollbar for sleekness */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: theme('colors.finops.bg');
+}
+::-webkit-scrollbar-thumb {
+  background: theme('colors.finops.border');
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: theme('colors.finops.borderHighlight');
+}
+
+/* Animations */
+.fade-in {
+  animation: fadeIn 0.4s ease-out forwards;
+}
+
+.slide-up {
+  animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
