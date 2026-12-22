@@ -1,6 +1,6 @@
 # tests/conftest.py
 # ---------------------------------------------------------------------------
-# Shared fixtures and pytest configuration for the gemini-finops test suite.
+# Shared fixtures and pytest configuration for the CloudPulse test suite.
 # ---------------------------------------------------------------------------
 import sys
 import os

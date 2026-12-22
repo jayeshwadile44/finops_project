@@ -79,7 +79,7 @@ def load_report(month):
     return json.loads((Path(Config.OUTPUT_DIR) / month / "analysis.json").read_text(encoding="utf8"))
 
 
-class JugalFinOpsApp:
+class CloudPulseApp:
     def process_month(self, month):
         if not MONTH.fullmatch(month):
             raise InvalidStatement("Expected YYYY-MM.")
@@ -123,7 +123,7 @@ def main():
         months = months[-1:]
     for month in months:
         if month not in available():
-            JugalFinOpsApp().process_month(month)
+            CloudPulseApp().process_month(month)
             print("Published", month)
 
 

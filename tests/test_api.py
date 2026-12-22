@@ -88,6 +88,7 @@ async def test_health_check(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["connected"] is True
+    assert body["app"] == "CloudPulse"
 
 
 # ---------------------------------------------------------------------------

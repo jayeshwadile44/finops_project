@@ -11,7 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.api.router import router
 
-app = FastAPI(title="Jugal FinOps")
+app = FastAPI(title="CloudPulse")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "test", "testserver"])
 app.include_router(router, prefix="/api")
 

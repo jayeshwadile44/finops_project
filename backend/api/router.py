@@ -7,15 +7,15 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
 
 from app.utils.config import Config
-from app.main import (JugalFinOpsApp, MONTH, LOCK, MAX_SIZE, InvalidStatement,
+from app.main import (CloudPulseApp, MONTH, LOCK, MAX_SIZE, InvalidStatement,
                       available, load_report)
 
 router = APIRouter()
-finops_app = JugalFinOpsApp()
+finops_app = CloudPulseApp()
 
 @router.get("/health")
 def health_check():
-    return {"status": "ok", "app": "Jugal FinOps Web API", "connected": True, "demo": os.getenv("FINOPS_DEMO") == "1"}
+    return {"status": "ok", "app": "CloudPulse", "connected": True, "demo": os.getenv("FINOPS_DEMO") == "1"}
 
 @router.get("/results")
 @router.get("/reports")
@@ -76,7 +76,7 @@ def download_report(month: str, file_type: str):
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail=f"{filename} not found. Please ensure it was generated.")
 
-    download_name = f"aws_finops_{month}{os.path.splitext(filename)[1]}"
+    download_name = f"cloudpulse_{month}{os.path.splitext(filename)[1]}"
     return FileResponse(file_path, filename=download_name, media_type=media_type)
 
 @router.post("/upload")

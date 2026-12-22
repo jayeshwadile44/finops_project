@@ -1,4 +1,4 @@
-# Jugal FinOps | AWS statement dashboard
+# CloudPulse | AWS statement dashboard
 
 Review monthly AWS costs, compare services and download management reports on your own computer. The demo creates fictional PDF statements and processes them with the same parser as real bills. No AWS credentials or cloud connection are needed.
 

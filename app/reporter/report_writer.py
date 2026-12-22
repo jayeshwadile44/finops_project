@@ -27,7 +27,7 @@ class ReportWriter:
         os.makedirs(output_dir, exist_ok=True)
         file_path = os.path.join(output_dir, "analysis.md")
 
-        md = f"# Jugal FinOps App Monthly Report - {report.month}\n\n"
+        md = f"# CloudPulse Monthly Report - {report.month}\n\n"
 
         # Executive Summary
         md += "## Executive Summary\n"

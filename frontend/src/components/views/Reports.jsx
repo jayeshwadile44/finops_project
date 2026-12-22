@@ -22,7 +22,7 @@ export default function Reports({ reports, selectedMonth, onChangeMonth }) {
       }
 
       // Extract filename from Content-Disposition if present, or fallback
-      let filename = `aws_finops_${selectedMonth}`;
+      let filename = `cloudpulse_${selectedMonth}`;
       const contentDisposition = response.headers.get('Content-Disposition');
       if (contentDisposition && contentDisposition.includes('filename=')) {
         filename = contentDisposition.split('filename=')[1].replace(/["']/g, '');

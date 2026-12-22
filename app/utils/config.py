@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Config:
-    APP_NAME = os.getenv("APP_NAME", "Jugal FinOps App")
+    APP_NAME = os.getenv("APP_NAME", "CloudPulse")
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
     # Base directories

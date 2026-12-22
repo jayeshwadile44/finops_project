@@ -31,7 +31,7 @@ def sample(month, costs):
 
 
 def demo():
-    from app.main import JugalFinOpsApp, available
+    from app.main import CloudPulseApp, available
     from app.utils.config import Config
     for month, costs in enumerate([(120, 55, 35, 10, 60), (130, 60, 45, 15, 65),
                                    (180, 65, 48, 18, 70), (160, 70, 45, 12, 75)], 1):
@@ -42,7 +42,7 @@ def demo():
         if not path.exists():
             path.write_bytes(sample(month, costs))
         if month < 4 and key not in available():
-            JugalFinOpsApp().process_month(key)
+            CloudPulseApp().process_month(key)
 
 
 if __name__ == "__main__":
@@ -54,7 +54,7 @@ if __name__ == "__main__":
     if not Path("frontend/dist/index.html").exists():
         parser.error("Run npm --prefix frontend run build first.")
     if args.demo:
-        os.environ.update(INPUT_DIR="runtime/demo/input", OUTPUT_DIR="runtime/demo/output",
-                          FINOPS_DEMO="1", KNOWLEDGE_BASE="runtime/demo/history.json")
+        os.environ.update(INPUT_DIR="runtime/demo/cloudpulse/input", OUTPUT_DIR="runtime/demo/cloudpulse/output",
+                          FINOPS_DEMO="1", KNOWLEDGE_BASE="runtime/demo/cloudpulse/history.json")
         demo()
     uvicorn.run("backend.main:app", host="127.0.0.1", port=args.port)

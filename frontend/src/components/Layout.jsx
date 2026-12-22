@@ -54,7 +54,7 @@ export default function Layout() {
             <div className="w-8 h-8 rounded bg-gradient-to-br from-finops-primary to-finops-accent flex items-center justify-center shadow-glow">
               <Activity size={18} className="text-white" />
             </div>
-            Jugal FinOps
+            CloudPulse
           </div>
         </div>
 
@@ -106,7 +106,7 @@ export default function Layout() {
             </div>
 
             <div className="w-8 h-8 rounded-full bg-finops-borderHighlight flex items-center justify-center text-sm font-medium border border-finops-border">
-              JF
+              CP
             </div>
           </div>
         </header>

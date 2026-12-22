@@ -39,7 +39,7 @@ def generate_pdf(data, img_path, output_pdf_path):
 
     # Title
     pdf.set_font("helvetica", 'B', 18)
-    pdf.cell(0, 15, f"Executive Cloud Spend Report: {month}", new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.cell(0, 15, f"CloudPulse | Monthly spend: {month}", new_x="LMARGIN", new_y="NEXT", align="C")
 
     # Billing Info
     pdf.set_font("helvetica", size=12)
@@ -88,7 +88,7 @@ def generate_pptx(data, img_path, output_pptx_path):
     title = slide.shapes.title
     subtitle = slide.placeholders[1]
 
-    title.text = f"Cloud Spend Executive Summary"
+    title.text = f"CloudPulse | AWS spending"
     subtitle.text = f"Billing Period: {month}\nGenerated automatically for management."
 
     # Slide 2: Overview Slide

@@ -35,7 +35,7 @@ class HistoricalObservation(BaseModel):
     change_type: str  # Increasing, Decreasing, New, Recurring
 
 class AnalysisReport(BaseModel):
-    app_name: str = "Jugal FinOps App"
+    app_name: str = "CloudPulse"
     month: str
     document_type: str = "aws_statement_summary"
     confidence_level: str = "medium"
