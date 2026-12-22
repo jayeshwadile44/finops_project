@@ -26,7 +26,7 @@ function App() {
 
 function Workspace({user,update}) {
   const pages=['/', '/analysis','/usage'];
-  if(user.role!=='viewer') pages.push('/recommendations');
+  if(user.role!=='viewer') pages.push('/recommendations','/optimize');
   if(user.role==='owner') pages.push('/reports','/upload');
   return <ThemeProvider username={user.username}>
     <BrowserRouter>

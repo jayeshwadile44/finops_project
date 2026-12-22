@@ -13,7 +13,7 @@ def test_scopes_and_revocation(tmp_path, monkeypatch):
     admin, member = TestClient(app), TestClient(app)
     ingest(sample([10,11]))
     login = {"username": "storage", "password": "sample-only-test"}
-    grant = {"role": "viewer", "projects": ["lab-sandbox"]}
+    grant = {"role": "viewer", "projects": ["GCP / lab-sandbox"]}
     assert admin.post("/api/members", json={**login, **grant}).status_code == 409
     assert admin.post("/api/password", json={"password":"owner-test-password"}).status_code == 200
     assert member.get("/api/billing").status_code == 401

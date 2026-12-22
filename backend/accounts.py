@@ -7,7 +7,8 @@ import os
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
+from app.optimization import action_db
 from pathlib import Path
 from typing import Literal
 
@@ -18,7 +19,7 @@ from pydantic import BaseModel, Field, HttpUrl, ConfigDict
 from app.billing import project_names, workspace
 
 router = APIRouter()
-COOKIE = "cloudpulse_gcp_session"
+COOKIE = "cloudpulse_multi_session"
 
 
 @contextmanager
@@ -222,4 +223,6 @@ def revoke(username: str, user=Depends(owner)):
         if not db.execute("DELETE FROM users WHERE username=? AND role!='owner'", (username,)).rowcount:
             raise HTTPException(404, "Unknown member.")
         db.execute("DELETE FROM sessions WHERE username=?", (username,))
+        with closing(action_db()) as actions, actions:
+            actions.execute("DELETE FROM actions WHERE username=?", (username,))
     return {"ok": True}

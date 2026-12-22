@@ -1,17 +1,18 @@
+import { Switcher, Fleet, Plan, Footprint } from './Portfolio';
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, AreaChart, Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { RefreshCw, Download, UploadCloud, ArrowUpRight, SlidersHorizontal } from 'lucide-react';
 
-const dims = ['project','service','region','team','sku','unit'];
+const dims = ['project','service','region','team','family','sku','unit'];
 const palette = ['#659ffc','#41d7ae','#b194fc','#ffb854','#66d7f5','#ee7998','#a0adbd'];
 const decimal = n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:4}).format(n);
 const compact = n=>new Intl.NumberFormat('en-US',{notation:'compact', maximumFractionDigits:1}).format(n);
 const month = value=>new Date(value+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'short',year:'2-digit',timeZone:'UTC'});
 const tip = {backgroundColor:'rgb(var(--color-card))',border:'1px solid rgb(var(--color-border))',borderRadius:6,fontSize:12};
 const axis = {stroke:'rgb(var(--color-text-muted))',fontSize:11,tickLine:false,axisLine:false};
-const human = s=>s==='sku'?'SKU':s[0].toUpperCase()+s.slice(1);
+const human = s=>s==='project'?'Scope':s==='sku'?'SKU':s[0].toUpperCase()+s.slice(1);
 const change = (a,b)=>b>0?((a-b)/b*100).toFixed(1)+'%':'No positive baseline';
 
 function Metric({title,value,detail,series,field,color}) {
@@ -83,7 +84,7 @@ function Explorer({data,filter,money}) {
     <div className="cp-title"><h2>Cost breakdown</h2>
       <div className="flex flex-wrap gap-2">
         <input className="cp-select" placeholder="Search breakdown" aria-label="Search breakdown" value={search} onChange={e=>setSearch(e.target.value)}/>
-        <select className="cp-select" aria-label="Group by" value={group} onChange={e=>filter('group',e.target.value)}>{dims.map(k=><option key={k} value={k}>By {human(k)}</option>)}</select>
+        <select className="cp-select" aria-label="Group by" value={group} onChange={e=>filter('group',e.target.value)}>{['provider',...dims].map(k=><option key={k} value={k}>By {human(k)}</option>)}</select>
         <select className="cp-select" aria-label="Sort by" value={sort} onChange={e=>setSort(e.target.value)}><option value="net">Highest net</option><option value="cost">Highest gross</option></select>
       </div>
     </div>
@@ -126,8 +127,8 @@ function Drivers({data,money,filter}) {
       </section>
     </div>
     {d && <section className="cp-panel"><h2>Largest workload changes</h2><div className="cp-scroll"><table>
-      <thead><tr><th>Project / service</th><th>SKU</th><th>Region / team</th><th>Previous</th><th>Latest</th><th>Change</th></tr></thead>
-      <tbody>{d.workloads.map((r,i)=><tr key={i}><td><button className="cp-link" onClick={()=>filter('project',r.project)}>{r.project} / {r.service}</button></td><td>{r.sku} · {r.unit}</td><td>{r.region} / {r.team}</td><td>{money(r.before)}</td><td>{money(r.after)}</td><td className={r.change>0?'cp-orange':'cp-green'}>{money(r.change)}</td></tr>)}</tbody>
+      <thead><tr><th>Cloud / scope / service</th><th>SKU</th><th>Region / team</th><th>Previous</th><th>Latest</th><th>Change</th></tr></thead>
+      <tbody>{d.workloads.map((r,i)=><tr key={i}><td><button className="cp-link" onClick={()=>filter('project',r.project)}>{r.provider} / {r.project} / {r.service}</button></td><td>{r.sku} · {r.unit}</td><td>{r.region} / {r.team}</td><td>{money(r.before)}</td><td>{money(r.after)}</td><td className={r.change>0?'cp-orange':'cp-green'}>{money(r.change)}</td></tr>)}</tbody>
     </table></div></section>}
   </>;
 }
@@ -139,7 +140,7 @@ function Import() {
   return <form className="cp-panel max-w-2xl mx-auto space-y-5" onSubmit={async e=>{
     e.preventDefault();
     const form=new FormData(e.currentTarget);
-    if(form.has('replace')&&!confirm('Replace all saved rows for every month in this file?'))return;
+    if(form.has('replace')&&!confirm('Replace all saved rows for every provider and month pair in this file?'))return;
     setBusy(true);setMessage('');
     try{
       const res=await fetch('/api/upload',{method:'POST',body:form});
@@ -149,11 +150,11 @@ function Import() {
     }catch(err){setMessage(err.message);}finally{setBusy(false);}
   }}>
     <UploadCloud size={30} className="text-finops-accent"/>
-    <h2>Import Google Cloud billing data</h2>
-    <p>Run billing_export.sql against your standard Cloud Billing export in BigQuery. Save complete UTC usage months as a CSV with headers.</p>
+    <h2>Import cloud billing data</h2>
+    <p>Choose a FOCUS billing CSV or a CloudPulse daily CSV for AWS, Google Cloud or Azure. Include complete months per provider.</p>
     <p className="cp-sub">UTF-8 · one currency · 10 MiB · 50,000 rows maximum. For the demo, use runtime/demo/sample-2025-12.csv.</p>
     <input className="form-control" type="file" accept=".csv" name="file" required/>
-    <label className="flex items-center gap-2"><input type="checkbox" name="replace" value="true"/> Replace overlapping months with this file</label>
+    <label className="flex items-center gap-2"><input type="checkbox" name="replace" value="true"/> Replace overlapping provider months with this file</label>
     {message && <p role="alert" className="cp-orange">{message}</p>}
     <button disabled={busy} className="btn btn-primary">{busy?'Importing…':'Import and view'}</button>
   </form>;
@@ -166,7 +167,9 @@ export default function Board({user}) {
   const [state,setState]=useState({});
   const [revision,reload]=useState(0);
   const [expanded,toggle]=useState(false);
-  const [budget,setBudget]=useState(()=>localStorage.getItem('gcp-limit-'+user.username)||'');
+  const budgetKey='multi-limit-'+user.username+'-'+(params.get('provider')||'all');
+  const [limits,setLimits]=useState({});
+  const budget=limits[budgetKey]??localStorage.getItem(budgetKey)??'';
   useEffect(()=>{
     if(pathname==='/upload')return;
     const controller=new AbortController();
@@ -180,14 +183,15 @@ export default function Board({user}) {
   },[query,revision,pathname]);
   function filter(k,v){
     const p=new URLSearchParams(params);
+    if(k==='provider')dims.forEach(dim=>p.delete(dim));
     if(v)p.set(k,v);else p.delete(k);
     setParams(p);
   }
   if(pathname==='/upload') return <Import/>;
-  if(state.query!==query)return <p>Loading Google Cloud usage...</p>;
+  if(state.query!==query)return <p>Loading cloud usage...</p>;
   if(state.error)return <div role="alert">{state.error} <button className="btn btn-secondary" onClick={()=>{setParams({});reload(n=>n+1);}}>Reset and retry</button></div>;
   const {data}=state;
-  if(!data.months.length)return <section className="cp-panel space-y-4"><h2>No Google Cloud data</h2>
+  if(!data.months.length&&!params.get("provider"))return <section className="cp-panel space-y-4"><h2>No cloud data</h2>
     {user.role==='owner'?<Link className="btn btn-primary" to="/upload">Import billing CSV</Link>:<p>Ask the owner to assign a project.</p>}</section>;
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:data.currency,maximumFractionDigits:2,minimumFractionDigits:2}).format(n);
   const {total,series}=data;
@@ -195,6 +199,7 @@ export default function Board({user}) {
   const overview=pathname==='/';
   const period=series.length?series[0].name+' to '+last.name:'No months';
   return <div className="cp-board">
+    <Switcher params={params} setParams={setParams} data={data} money={money}/>
     <div className="cp-filters">
       {['start','end',...dims].map((k,i)=>{
         const date=i<2;
@@ -204,14 +209,16 @@ export default function Board({user}) {
           {(date?data.months:data.options[k]).map(v=><option key={v} value={v} disabled={(k==='start'&&!!params.get('end')&&v>params.get('end'))||(k==='end'&&!!params.get('start')&&v<params.get('start'))}>{v}</option>)}
         </select></label>;
       })}
-      <button title="Show team, SKU and unit" className="cp-select" onClick={()=>toggle(!expanded)}><SlidersHorizontal size={14}/>{expanded?'Less':'More'}</button>
+      <button title="Show team, family, SKU and unit" className="cp-select" onClick={()=>toggle(!expanded)}><SlidersHorizontal size={14}/>{expanded?'Less':'More'}</button>
       <button className="cp-select" onClick={()=>setParams({})}>Reset</button>
       <button className="cp-select" title="Reload billing data" aria-label="Reload billing data" onClick={()=>{setState({});reload(n=>n+1);}}><RefreshCw size={15}/></button>
     </div>
     <div className="cp-title"><span className="cp-sub">Usage dates · UTC &nbsp; / &nbsp; {period} &nbsp; / &nbsp; {data.currency}</span>
       {user.role==='owner'&&pathname!=='/reports'&&<Link className="cp-link" to={'/reports?'+query}><Download size={14}/> Export</Link>}
     </div>
+    {new Set(Object.values(data.coverage).map(v=>v.join(','))).size>1 && <p className="cp-orange">Provider coverage differs between months. Missing exports can look like spend changes.</p>}
     {!data.groups.length?<section className="cp-panel">No usage matches these filters. Try a wider range or reset.</section>:<>
+    {pathname==='/optimize'&&<Plan key={query} query={query} data={data} money={money}/>}
     {overview&&<>
       <div className="cp-cards">
         <Metric title="Net spend" value={money(total.net)} detail="After all signed credits" field="net" series={series} color={palette[1]}/>
@@ -219,7 +226,7 @@ export default function Board({user}) {
         <Metric title="Credits" value={money(total.credits)} detail="Signed billing adjustments" field="credits" series={series} color={palette[2]}/>
         <Metric title={'Latest · '+last.name} value={money(last.net)} detail={prev?change(last.net,prev.net)+' vs '+prev.name:'Select another month to compare'} field="net" series={series} color={palette[3]}/>
       </div>
-      <div className="cp-grid"><Trend data={data} money={money}/><Mix data={data} money={money} filter={filter}/></div>
+      <div className="cp-grid"><Trend data={data} money={money}/>{params.get('provider')?<Mix data={data} money={money} filter={filter}/>:<Fleet data={data} money={money} filter={filter}/>}</div>
       <div className="cp-grid">
         <section className="cp-panel"><div className="cp-title"><h2>Team allocation</h2><span className="cp-sub">{money(data.unallocated)} unallocated</span></div>
           {data.allocation.map(r=><button key={r.name} className="cp-effect w-full" onClick={()=>filter('team',r.name)}><span className="truncate text-left">{r.name}</span>
@@ -228,7 +235,7 @@ export default function Board({user}) {
         </section>
         <section className="cp-panel space-y-3">
           <div className="cp-title"><h2>Budget check</h2><span className="cp-sub">{last.name}</span></div>
-          <label className="flex items-center gap-3 cp-sub">Monthly target ({data.currency})<input className="cp-select" type="number" placeholder="Set amount" min="0" value={budget} onChange={e=>{setBudget(e.target.value);localStorage.setItem('gcp-limit-'+user.username,e.target.value);}}/></label>
+          <label className="flex items-center gap-3 cp-sub">Monthly target ({data.currency})<input className="cp-select" type="number" placeholder="Set amount" min="0" value={budget} onChange={e=>{setLimits({...limits,[budgetKey]:e.target.value});localStorage.setItem(budgetKey,e.target.value);}}/></label>
           {+budget>0&&<p className={last.net>budget?'cp-orange':'cp-green'}>{money(Math.abs(budget-last.net))} {last.net>budget?'over target':'remaining'} · {(100*last.net/budget).toFixed(1)}% used</p>}
           <p className="cp-sub">Compares the latest selected month against your browser target, including any active filters.</p>
           {data.drivers && <Link className="cp-link" to={'/recommendations?'+query}>Explain the change <ArrowUpRight size={15}/></Link>}
@@ -236,6 +243,7 @@ export default function Board({user}) {
       </div>
     </>}
     {pathname==='/analysis'&&<Trend data={data} money={money}/>}
+    {(overview||pathname==='/analysis')&&!params.get('provider')&&<Footprint data={data} money={money} params={params} setParams={setParams}/>}
     {pathname==='/usage'&&<>
       <Trend data={data} money={money} usage/>
       <section className="cp-panel"><h2>Usage by pricing unit</h2>
@@ -247,7 +255,7 @@ export default function Board({user}) {
     {pathname==='/reports'&&<section className="cp-panel space-y-4"><h2>Export selected costs</h2>
       <p>{money(total.net)} · {period} · grouped by {data.group}. Table search only changes the preview.</p>
       <div className="flex flex-wrap gap-3">{['csv','pdf','pptx','json'].map(kind=><a className="btn btn-secondary" key={kind} download href={'/api/export/'+kind+'?'+query}><Download size={15}/> {kind.toUpperCase()}</a>)}</div></section>}
-    {pathname!=='/recommendations'&&<Explorer data={data} money={money} filter={filter}/>}
+    {!['/recommendations','/optimize'].includes(pathname)&&<Explorer data={data} money={money} filter={filter}/>}
     </>}
   </div>;
 }

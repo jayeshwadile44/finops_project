@@ -1,7 +1,7 @@
 import { AccountMenu } from './Account';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import {
-  BarChart3,
+  BarChart3, Target,
   UploadCloud,
   PieChart,
   Lightbulb,
@@ -50,10 +50,11 @@ export default function Layout({user}) {
     { name: 'Cost explorer', path: '/analysis', icon: PieChart },
     { name: 'Usage', path: '/usage', icon: Activity },
     { name: 'Cost drivers', path: '/recommendations', icon: Lightbulb },
+    { name: 'Savings plan', path: '/optimize', icon: Target },
     { name: 'Import data', path: '/upload', icon: UploadCloud },
     { name: 'Reports', path: '/reports', icon: Download },
   ].filter(item => user.role === 'owner' ||
-    !['/upload','/reports'].includes(item.path) && (user.role==='analyst' || item.path!=='/recommendations'));
+    !['/upload','/reports'].includes(item.path) && (user.role==='analyst' || !['/recommendations','/optimize'].includes(item.path)));
 
   return (
     <div className="flex h-screen bg-finops-bg overflow-hidden flex-col md:flex-row">
@@ -66,7 +67,7 @@ export default function Layout({user}) {
             <div className="w-8 h-8 rounded bg-gradient-to-br from-finops-primary to-finops-accent flex items-center justify-center shadow-glow">
               <Activity size={18} className="text-white" />
             </div>
-            CloudPulse <span className="text-xs text-finops-accent">GCP</span>
+            CloudPulse
           </a>
         </div>
 
@@ -106,7 +107,7 @@ export default function Layout({user}) {
         {/* Topbar */}
         <header className="h-16 glass-panel overflow-visible border-x-0 border-t-0 rounded-none flex items-center justify-between px-6 z-10 flex-shrink-0">
           <h1 className="text-lg font-semibold text-finops-text capitalize">
-            <span className="hidden md:inline text-finops-textMuted font-normal text-sm">Google Cloud &nbsp;/&nbsp; </span>{navigation.find(n=>n.path===location.pathname)?.name || location.pathname.slice(1)}
+            <span className="hidden md:inline text-finops-textMuted font-normal text-sm">Multicloud &nbsp;/&nbsp; </span>{navigation.find(n=>n.path===location.pathname)?.name || location.pathname.slice(1)}
           </h1>
 
           <div className="flex items-center gap-4">
@@ -125,7 +126,7 @@ export default function Layout({user}) {
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <div className="max-w-[1750px] mx-auto space-y-4 fade-in">
 
-            {user.role !== 'owner' && <div className="text-sm text-finops-textMuted break-words">Assigned projects &middot; {user.projects.join(', ')}</div>}
+            {user.role !== 'owner' && <div className="text-sm text-finops-textMuted break-words">Assigned scopes &middot; {user.projects.join(', ')}</div>}
             <Outlet />
           </div>
         </main>

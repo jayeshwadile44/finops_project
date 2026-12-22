@@ -10,3 +10,9 @@ runtime/
 node_modules/
 dist/
 *.log
+
+# Keep local billing exports private
+*.csv
+*.sqlite3*
+!sample-daily.csv
+!sample-focus.csv

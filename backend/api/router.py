@@ -10,6 +10,9 @@ from fpdf import FPDF
 from pptx import Presentation
 from pptx.enum.text import MSO_AUTO_SIZE
 
+from typing import Literal
+from pydantic import BaseModel, Field
+from app.optimization import save_action
 from app.analytics import DIMENSIONS, summarize
 from app.billing import MAX_BYTES, ingest, records
 from backend.accounts import current, owner
@@ -19,13 +22,13 @@ router = APIRouter()
 
 @router.get("/health")
 def health():
-    return {"provider":"GCP","app":"CloudPulse","demo":os.getenv("GCP_DEMO")=="1","status":"ok"}
+    return {"providers":["AWS","GCP","Azure"],"app":"CloudPulse","demo":os.getenv("MULTI_DEMO")=="1","status":"ok"}
 
 
 @router.post("/upload")
 def upload(file: UploadFile, replace: bool = Form(False), user=Depends(owner)):
     if not (file.filename or "").lower().endswith(".csv"):
-        raise HTTPException(400, "Choose a GCP billing export CSV.")
+        raise HTTPException(400, "Choose a billing export CSV.")
     try:
         return ingest(file.file.read(MAX_BYTES+1),replace)
     except FileExistsError as exc:
@@ -49,8 +52,10 @@ def report(request: Request, user):
     if start and end and start>end:
         raise HTTPException(400,"Start must be before or equal to end.")
     filters={k:params.get(k) for k in DIMENSIONS}
+    if filters["provider"] and filters["provider"] not in ("AWS","GCP","Azure"):
+        raise HTTPException(400,"Unknown provider.")
     rows=list(records(None if user["role"]=="owner" else set(user["projects"])))
-    data=summarize(rows,group,start,end,filters,user["role"]!="viewer")
+    data=summarize(rows,group,start,end,filters,user["role"]!="viewer",user["username"])
     data["group"]=group
     data["filters"]={k:v for k,v in filters.items() if v}
     return data
@@ -64,10 +69,12 @@ def billing(request: Request,user=Depends(current)):
 @router.get("/export/{kind}")
 def export(kind: str,request: Request,user=Depends(owner)):
     data=report(request,user)
+    for key in ("opportunities","portfolio","options"):
+        data.pop(key,None)
     cur=data["currency"]
     if not data["groups"]:
         raise HTTPException(404,"No matching rows.")
-    title=f"CloudPulse | Google Cloud | {data['series'][0]['name']} to {data['series'][-1]['name']}"
+    title=f"CloudPulse | {data['filters'].get('provider','All clouds')} | {data['series'][0]['name']} to {data['series'][-1]['name']}"
     lines=[f"Net {cur} {data['total']['net']:,.2f}   |   Credits {data['total']['credits']:,.2f}",
            "Filters: "+(", ".join(f"{k} = {v}" for k,v in data["filters"].items()) or "All usage"),
            "Monthly net spend"]
@@ -111,4 +118,21 @@ def export(kind: str,request: Request,user=Depends(owner)):
         mime="application/vnd.openxmlformats-officedocument.presentationml.presentation"
     else:
         raise HTTPException(404,"Unknown format")
-    return Response(body,media_type=mime,headers={"Content-Disposition":f'attachment; filename="cloudpulse-gcp.{kind}"'})
+    return Response(body,media_type=mime,headers={"Content-Disposition":f'attachment; filename="cloudpulse-multi.{kind}"'})
+
+
+class Action(BaseModel):
+    item: str = Field(pattern="^[a-f0-9]{64}$")
+    status: Literal["Review", "Planned", "In progress", "Done", "Dismissed"]
+    target: int = Field(ge=0, le=80)
+    note: str = Field(default="",max_length=500)
+
+
+@router.post("/actions")
+def actions(action: Action, request: Request, user=Depends(current)):
+    if user["role"]=="viewer":
+        raise HTTPException(403,"Analyst access required.")
+    if not any(r["item"]==action.item for r in report(request,user).get("opportunities",[])):
+        raise HTTPException(404,"Workload outside current scope.")
+    save_action(user["username"],action)
+    return {"saved":True}

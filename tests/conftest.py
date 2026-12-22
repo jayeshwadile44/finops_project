@@ -18,4 +18,4 @@ import pytest
 def isolate_login(monkeypatch, tmp_path):
     monkeypatch.setenv("CLOUDPULSE_DB", str(tmp_path / "accounts.sqlite3"))
     monkeypatch.delenv("FINOPS_PASSWORD", raising=False)
-    monkeypatch.setenv("GCP_HOME",str(tmp_path))
+    monkeypatch.setenv("MULTI_HOME",str(tmp_path))
