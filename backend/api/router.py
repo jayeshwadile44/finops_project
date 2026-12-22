@@ -3,7 +3,12 @@ import os
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from decimal import Decimal
+from backend.accounts import current, owner
+from app.models.schemas import ServiceCharge
+from app.analyzer.cost_analyzer import CostAnalyzer
+from app.analyzer.recommendation_engine import RecommendationEngine
+from fastapi import Depends, APIRouter, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
 
 from app.utils.config import Config
@@ -19,8 +24,35 @@ def health_check():
 
 @router.get("/results")
 @router.get("/reports")
-def list_reports():
-    return {"months": available()}
+def list_reports(user=Depends(current)):
+    return {"months": visible_months(user)}
+
+
+def visible_months(user):
+    if user["role"] == "owner":
+        return available()
+    return [m for m in available() if any(s["service_name"] in user["services"]
+            for s in load_report(m).get("services", []))]
+
+
+def scoped_report(data, user):
+    if user["role"] == "owner":
+        return data
+    services = [ServiceCharge(**s) for s in data.get("services", [])
+                if s["service_name"] in user["services"]]
+    if not services:
+        raise HTTPException(404, "Report not found")
+    total = sum(Decimal(str(s.total_usd)) for s in services)
+    rate = Decimal(str(data["billing_summary"]["currency_conversion_rate"]))
+    analysis = CostAnalyzer.analyze_spend(services, float(total))
+    recommendations = []
+    if user["role"] == "analyst":
+        recommendations = RecommendationEngine.generate_recommendations(
+            analysis["top_services"], analysis["concentration_risk"])
+    return {"month": data["month"], "services": services, **analysis,
+            "billing_summary": {"total_usd": float(total), "total_inr": float(round(total * rate, 2)),
+                                "currency_conversion_rate": float(rate), "account_number": "Scoped"},
+            "recommendations": recommendations, "month_over_month_observations": []}
 
 
 def validate_month(month):
@@ -30,35 +62,37 @@ def validate_month(month):
 
 @router.get("/reports/{month}")
 @router.get("/results/{month}")
-def get_report(month: str):
+def get_report(month: str, user=Depends(current)):
     validate_month(month)
     try:
-        return load_report(month)
+        return scoped_report(load_report(month), user)
     except FileNotFoundError:
         raise HTTPException(404, "Report not found")
 
 
 @router.get("/history")
-def get_history():
+def get_history(user=Depends(current)):
     return {"history": [
         {"month": m, "total_usd": d["billing_summary"]["total_usd"],
          "total_inr": d["billing_summary"]["total_inr"],
          "observations": d.get("month_over_month_observations", [])}
-        for m in available() for d in [load_report(m)]
+        for m in visible_months(user) for d in [get_report(m, user)]
     ]}
 
 
 @router.get("/recommendations")
-def get_recommendations(month: str = None):
-    months = available()
+def get_recommendations(month: str = None, user=Depends(current)):
+    if user["role"] == "viewer":
+        raise HTTPException(403, "Analyst access required.")
+    months = visible_months(user)
     if not months and not month:
         return {"recommendations": []}
     month = month or months[-1]
-    return {"month": month, "recommendations": get_report(month)["recommendations"]}
+    return {"month": month, "recommendations": get_report(month, user)["recommendations"]}
 
 
 @router.get("/reports/{month}/download/{file_type}")
-def download_report(month: str, file_type: str):
+def download_report(month: str, file_type: str, user=Depends(owner)):
     validate_month(month)
     file_map = {
         "json": ("analysis.json", "application/json"),
@@ -79,7 +113,7 @@ def download_report(month: str, file_type: str):
     download_name = f"cloudpulse_{month}{os.path.splitext(filename)[1]}"
     return FileResponse(file_path, filename=download_name, media_type=media_type)
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(owner)])
 def upload_file(file: UploadFile = File(...), month: str = Form(None), analyze: bool = Form(False)):
     name = file.filename or ""
     match = re.search(r"[0-9]{4}-[0-9]{2}", name)
@@ -111,7 +145,7 @@ def upload_file(file: UploadFile = File(...), month: str = Form(None), analyze: 
     return {"status": "success", "month": month}
 
 
-@router.post("/process")
+@router.post("/process", dependencies=[Depends(owner)])
 def process_month(month: str = Form(...)):
     validate_month(month)
     try:

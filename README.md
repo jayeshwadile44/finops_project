@@ -64,6 +64,27 @@ To locate the sample from a second terminal in the project root:
 Resolve-Path .\runtime\samples\demo-2026-04.pdf
 ```
 
+### Profile and appearance
+
+Click **CloudPulse** in the sidebar to reload reports and return to the latest dashboard. Open the **CP** avatar to switch dark/light mode or choose **My profile**. Upload a JPEG, PNG or WebP up to 2 MiB and 16 megapixels. Save changes to update the avatar, contact details, organization, cost center, bio and social links. The avatar shows initials or your photo after saving.
+
+GitHub Preview sends only the username you enter to the public GitHub API from your browser. Review the result, choose to fill blank fields, then save. The other networks are manual links. Links do not verify ownership or grant account access.
+
+### Give someone access to specific services
+
+1. Each new workspace opens as the local owner until you set a password. Before sharing, choose **CP > Team access**. Set a unique owner password of at least 12 characters. Keep it safe. There is no email recovery.
+2. Add a username starting with a lowercase letter or digit and set an initial password. Choose a role and at least one service from existing reports. Select **Create account**. No email is sent.
+3. Open a private browser window at the same address and sign in as the member. Change the initial password under My profile. Use the avatar to sign out. Sessions expire after eight hours.
+4. Owners can edit permissions or remove a member, which deletes the local profile and invalidates their sessions. Changes are checked on each API request. Open pages check permissions every 15 seconds.
+
+| Role | Access |
+|---|---|
+| Owner | All reports, uploads, exports and account management |
+| Analyst | Assigned service costs, trends and scoped recommendations |
+| Viewer | Assigned service costs and trends |
+
+Permissions apply to all periods containing the chosen service names. Restricted views recalculate totals and percentages and estimate INR from the statement rate. They exclude full-invoice observations and downloads. Profile information and password hashes live in the output directory's private .accounts.sqlite3 file. Keep this file with your workspace and protect it. A fresh output directory starts with a fresh owner. Themes and budgets are browser preferences keyed by username.
+
 ## 5. Use your own bills
 
 Stop the demo first. Run without the demo flag to open a separate workspace. For an optional local password, copy the example once, set a unique value for FINOPS_PASSWORD in .env and restart. The username is **finops**. An empty password disables the prompt.
@@ -81,7 +102,7 @@ Open [Upload Bill](http://127.0.0.1:8000/upload). Upload the oldest statement fi
 - Reports are snapshots. Adding an earlier month later does not rebuild previously exported observations. To correct reports, use fresh input and output directories and process chronologically.
 - The app checks the USD service sum and charge breakdown before publishing. Compare the results with your statement before relying on them. Only the final four account digits appear in newly generated reports.
 - Real inputs and outputs default to `runtime/input` and `runtime/output`. Demo files use `runtime/demo`. Original PDFs remain sensitive on disk. Keep the project and backups private. Older checkouts may have tracked invoices in Git history.
-- This is a single-user loopback app. Keep it on 127.0.0.1. The optional shared password provides no user roles, TLS or tenant isolation. Do not expose it on a public server.
+- This is a local workspace with individual sign-in. Keep it on 127.0.0.1. FINOPS_PASSWORD is an optional additional HTTP Basic gate, separate from workspace sign-in. This local demo does not provide TLS, tenant isolation or protection against direct filesystem access. Do not expose it on a public server.
 
 ## 6. Optional batch processing
 

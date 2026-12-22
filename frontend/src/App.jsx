@@ -9,7 +9,25 @@ import Settings from './components/views/Settings';
 import Uploader from './components/Uploader';
 import { ThemeProvider } from './context/ThemeContext';
 
+import { Access, Login, Profile } from './components/Account';
+
 function App() {
+  const [user,update]=useState();
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    fetch('/api/me').then(async r=>{
+      if(r.status===401) return update(null);
+      if(!r.ok) throw new Error();
+      update(await r.json());
+    }).catch(()=>setFailed(true));
+  },[]);
+  if(failed) return <p role="alert">Could not connect. Check the server and reload.</p>;
+  if(user===undefined) return <p>Loading CloudPulse...</p>;
+  if(!user) return <Login/>;
+  return <Workspace user={user} update={update}/>;
+}
+
+function Workspace({user,update}) {
   const [reports, setReports] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(null);
 
@@ -33,14 +51,14 @@ function App() {
   }, [revision]);
 
   return (
-    <ThemeProvider>
+    <ThemeProvider username={user.username}>
       <BrowserRouter>
         {error && <p role="alert">{error}</p>}
         <Suspense fallback={<p>Loading dashboard...</p>}>
         <Routes>
-          <Route path="/" element={<Layout />}>
+          <Route path="/" element={<Layout user={user} />}>
           <Route index element={
-            <Overview
+            <Overview user={user}
               reports={reports}
               selectedMonth={selectedMonth}
               onChangeMonth={setSelectedMonth}
@@ -53,21 +71,23 @@ function App() {
               onChangeMonth={setSelectedMonth}
             />
           } />
-          <Route path="recommendations" element={
+          {user.role!=='viewer' && <Route path="recommendations"  element={
             <Recommendations
               reports={reports}
               selectedMonth={selectedMonth}
               onChangeMonth={setSelectedMonth}
             />
           } />
-          <Route path="reports" element={
+          }
+          {user.role==="owner" && <Route path="reports" element={
             <Reports
               reports={reports}
               selectedMonth={selectedMonth}
               onChangeMonth={setSelectedMonth}
             />
           } />
-          <Route path="upload" element={
+          }
+          {user.role==="owner" && <Route path="upload" element={
             <Uploader
               onUploadSuccess={(month) => {
                 refresh(n => n+1);
@@ -75,6 +95,9 @@ function App() {
               }}
             />
           } />
+          }
+          <Route path="profile" element={<Profile user={user} update={update}/>} />
+          {user.role==="owner" && <Route path="access" element={<Access user={user} update={update}/>} />}
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

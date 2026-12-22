@@ -15,5 +15,6 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def isolate_login(monkeypatch):
+def isolate_login(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLOUDPULSE_DB", str(tmp_path / "accounts.sqlite3"))
     monkeypatch.delenv("FINOPS_PASSWORD", raising=False)

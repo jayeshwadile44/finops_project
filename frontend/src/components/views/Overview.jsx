@@ -8,10 +8,10 @@ const money = (value, currency = 'USD') =>
   new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {style: 'currency', currency}).format(value);
 const colors = ['#528bff', '#16c6c9', '#a38bff', '#e9ac50', '#eb719f'];
 
-export default function Overview({reports, selectedMonth, onChangeMonth}) {
+export default function Overview({user,reports, selectedMonth, onChangeMonth}) {
   const {data, loading, error} = useReportData(selectedMonth);
   const [history, setHistory] = useState([]);
-  const [limit, setLimit] = useState(() => localStorage.getItem('monthly-budget') || '');
+  const [limit, setLimit] = useState(() => localStorage.getItem('monthly-budget-'+user.username) || '');
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/history', {signal: controller.signal})
@@ -22,7 +22,7 @@ export default function Overview({reports, selectedMonth, onChangeMonth}) {
   if (!reports.length) return <section className="glass-panel p-10 text-center space-y-5">
     <h2 className="text-xl font-semibold">Start with an AWS statement</h2>
     <p>Upload a monthly statement to review service costs and export a management report.</p>
-    <Link className="btn btn-primary" to="/upload"><UploadCloud size={18}/> Upload Bill</Link>
+    {user.role==='owner'?<Link className="btn btn-primary" to="/upload"><UploadCloud size={18}/> Upload Bill</Link>:<p>Ask your owner for access.</p>}
   </section>;
   if (loading || !data) return <p>{error || 'Loading statement…'}</p>;
 
@@ -32,7 +32,7 @@ export default function Overview({reports, selectedMonth, onChangeMonth}) {
   const delta = previous && bill.total_usd - previous.total_usd;
   const cards = [
     ['Monthly spend', money(bill.total_usd), 'USD · including GST'],
-    ['Invoice equivalent', money(bill.total_inr, 'INR'), 'INR per USD · ' + bill.currency_conversion_rate],
+    [user.role==='owner'?'Invoice equivalent':'Estimated INR', money(bill.total_inr, 'INR'), 'INR per USD · ' + bill.currency_conversion_rate],
     ['Change', previous ? (delta > 0 ? '+' : '') + money(delta) : '—', previous ? 'Since ' + previous.month : 'First statement'],
     ['Paid services', services.length, data.zero_cost_services.length + ' with zero spend'],
   ];
@@ -40,7 +40,7 @@ export default function Overview({reports, selectedMonth, onChangeMonth}) {
   return <div className="space-y-5">
     <div className="flex flex-wrap gap-3 items-center justify-between">
       <div><h2 className="text-2xl font-bold tracking-tight">AWS spending</h2>
-        <p className="text-sm text-finops-textMuted mt-1">Account {bill.account_number}</p></div>
+        <p className="text-sm text-finops-textMuted mt-1">{user.role==='owner'?'Account '+bill.account_number:'Assigned services only'}</p></div>
       <select aria-label="Billing period" className="form-control w-auto" value={selectedMonth} onChange={e => onChangeMonth(e.target.value)}>
         {reports.map(m => <option key={m}>{m}</option>)}
       </select>
@@ -79,7 +79,7 @@ export default function Overview({reports, selectedMonth, onChangeMonth}) {
         <label className="flex justify-between items-center gap-3 font-semibold">Monthly budget · USD
           <input className="form-control w-32" type="number" min="0" step="0.01" placeholder="Set limit" value={limit} onChange={e => {
             setLimit(e.target.value);
-            localStorage.setItem('monthly-budget', e.target.value);
+            localStorage.setItem('monthly-budget-'+user.username, e.target.value);
           }}/></label>
         {Number(limit)>0 && <p className={bill.total_usd>limit ? 'text-finops-danger' : 'text-finops-success'}>
           {money(Math.abs(limit-bill.total_usd))} {bill.total_usd>limit ? 'over budget' : 'remaining'}

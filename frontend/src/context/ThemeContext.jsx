@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { ThemeContext } from './theme';
 
-export const ThemeProvider = ({ children }) => {
+export const ThemeProvider = ({ children, username }) => {
+  const key = 'finops-theme-' + username;
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('finops-theme') || 'dark';
+    return localStorage.getItem(key) || 'dark';
   });
 
   useEffect(() => {
-    localStorage.setItem('finops-theme', theme);
+    localStorage.setItem(key, theme);
     document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+  }, [theme,key]);
 
   // Support changing theme via a function
   const changeTheme = (newTheme) => {

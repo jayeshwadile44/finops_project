@@ -10,9 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.api.router import router
+from backend.accounts import router as accounts
 
 app = FastAPI(title="CloudPulse")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "test", "testserver"])
+app.include_router(accounts, prefix="/api")
 app.include_router(router, prefix="/api")
 
 
@@ -51,6 +53,8 @@ if (dist / "index.html").exists():
     @app.get("/upload", include_in_schema=False)
     @app.get("/reports", include_in_schema=False)
     @app.get("/recommendations", include_in_schema=False)
+    @app.get("/profile", include_in_schema=False)
+    @app.get("/access", include_in_schema=False)
     @app.get("/settings", include_in_schema=False)
     def dashboard():
         return FileResponse(dist / "index.html")
