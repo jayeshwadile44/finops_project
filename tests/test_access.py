@@ -1,39 +1,35 @@
-﻿import base64
+import base64
 from io import BytesIO
 
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.utils.config import Config
+from app.billing import ingest
 from backend.main import app
 from run import sample
 
 
 def test_scopes_and_revocation(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config, "INPUT_DIR", str(tmp_path / "input"))
-    monkeypatch.setattr(Config, "OUTPUT_DIR", str(tmp_path / "output"))
     admin, member = TestClient(app), TestClient(app)
-    assert admin.post("/api/upload", files={"file": ("test-2026-04.pdf", sample(4, [160,70,45,12,75]))},
-                      data={"analyze": "true"}).status_code == 200
+    ingest(sample([10,11]))
     login = {"username": "storage", "password": "sample-only-test"}
-    grant = {"role": "viewer", "services": ["Amazon Simple Storage Service"]}
+    grant = {"role": "viewer", "projects": ["lab-sandbox"]}
     assert admin.post("/api/members", json={**login, **grant}).status_code == 409
     assert admin.post("/api/password", json={"password":"owner-test-password"}).status_code == 200
-    assert member.get("/api/history").status_code == 401
+    assert member.get("/api/billing").status_code == 401
     assert admin.post("/api/members", json={**login, **grant}).status_code == 200
     assert member.post("/api/login", json=login).status_code == 200
-    for url in ["reports/2026-04", "results/2026-04"]:
-        result = member.get("/api/" + url)
-        assert result.json()["billing_summary"]["total_usd"] == 70
-        assert "Elastic Compute" not in result.text
-        assert result.json()["recommendations"] == []
-    assert member.get("/api/history").json()["history"][0]["total_usd"] == 70
-    for path in ["members","reports/2026-04/download/json","recommendations"]:
+    data = member.get("/api/billing")
+    assert "atlas-prod" not in data.text
+    assert data.json()["options"]["project"] == ["lab-sandbox"]
+    assert "drivers" not in data.json()
+    assert member.get("/api/billing?project=atlas-prod").json()["total"]["net"] == 0
+    for path in ["members","export/json","export/pdf"]:
         assert member.get("/api/"+path).status_code == 403
-    assert member.post("/api/process",data={"month":"2026-04"}).status_code == 403
+    assert member.post("/api/upload", files={"file":("sample.csv",sample([3]))}).status_code==403
     assert member.post("/api/me",json={"role":"owner"}).status_code == 422
     assert admin.post("/api/members/storage",json={**grant,"role":"analyst"}).status_code == 200
-    assert member.get("/api/recommendations").json()["recommendations"][0]["service"] == grant["services"][0]
+    assert "drivers" in member.get("/api/billing").json()
     assert admin.post("/api/members/storage/revoke").status_code == 200
     assert member.get("/api/me").status_code == 401
 

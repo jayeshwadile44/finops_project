@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera, Check, ChevronDown, Search, LogOut, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react';
 import { useTheme } from '../context/theme';
@@ -196,8 +196,8 @@ export function Access({user,update}) {
     e.preventDefault();
     const form=e.currentTarget;
     const fields=new FormData(form);
-    const grant={role:fields.get('role'),services:fields.getAll('services')};
-    if(!grant.services.length) return setStatus('Choose at least one service.');
+    const grant={role:fields.get('role'),projects:fields.getAll('projects')};
+    if(!grant.projects.length) return setStatus('Choose at least one service.');
     try{
       if(edit) await api('members/'+edit.username,grant);
       else await api('members',{...grant,username:fields.get('username'),password:fields.get('password')});
@@ -207,11 +207,11 @@ export function Access({user,update}) {
   return <div className="grid lg:grid-cols-2 gap-5 max-w-6xl mx-auto">
     <section className="glass-panel p-6 space-y-5">
       <h2 className="font-semibold text-xl">Workspace access</h2>
-      <p className="text-sm text-finops-textMuted">Viewers see assigned costs and trends. Analysts also see recommendations. Only you can upload statements, export full reports and manage access.</p>
-      <div className="flex justify-between"><strong>owner</strong><span className="badge badge-success">All services</span></div>
+      <p className="text-sm text-finops-textMuted">Viewers see assigned costs and trends. Analysts also see cost drivers. Only you can import billing data, export full reports and manage access.</p>
+      <div className="flex justify-between"><strong>owner</strong><span className="badge badge-success">All projects</span></div>
       {team.members.map(m=><div className="border-t border-finops-border pt-4 space-y-2" key={m.username}>
         <div className="flex items-center justify-between"><strong>{m.username}</strong><span className="badge badge-info capitalize">{m.role}</span></div>
-        <p className="text-sm text-finops-textMuted">{m.services.join(', ')}</p>
+        <p className="text-sm text-finops-textMuted">{m.projects.join(', ')}</p>
         <div className="flex gap-4"><button className="btn btn-secondary" onClick={()=>{setEdit(m);setStatus('');}}>Edit access</button>
         <button className="text-sm text-finops-danger" onClick={async()=>{
           if(!confirm('Remove '+m.username+' and delete their local profile?'))return;
@@ -227,9 +227,9 @@ export function Access({user,update}) {
         <label className="block text-sm">Initial password<input name="password" type="password" required minLength={12} maxLength={128} placeholder="12 or more characters" autoComplete="new-password" className="form-control mt-2"/></label>
       </>}
       <label className="block text-sm">Role<select className="form-control mt-2" name="role" defaultValue={edit?.role||'viewer'}><option value="viewer">Viewer</option><option value="analyst">Analyst</option></select></label>
-      <fieldset className="space-y-2 text-sm"><legend className="heading-sub">Allowed AWS services</legend>
-        {team.catalog.length===0 && <p>Upload a statement to populate the service list.</p>}
-        {team.catalog.map(s=><label className="flex items-center gap-2" key={s}><input type="checkbox" name="services" value={s} defaultChecked={edit?.services.includes(s)}/>{s}</label>)}
+      <fieldset className="space-y-2 text-sm"><legend className="heading-sub">Allowed GCP projects</legend>
+        {team.catalog.length===0 && <p>Upload a billing export to populate the service list.</p>}
+        {team.catalog.map(s=><label className="flex items-center gap-2" key={s}><input type="checkbox" name="projects" value={s} defaultChecked={edit?.projects.includes(s)}/>{s}</label>)}
       </fieldset>
       <button className="btn btn-primary">{edit?'Update permissions':'Create account'}</button>
       {edit && <button type="button" className="btn btn-secondary ml-3" onClick={()=>setEdit(null)}>Cancel</button>}

@@ -1,60 +1,73 @@
-"""Launch the local dashboard, optionally using isolated synthetic statements."""
+"""CloudPulse for Google Cloud. Local API and frontend launcher."""
 import argparse
 import calendar
+import csv
+import io
+import math
 import os
 from pathlib import Path
 
-from fpdf import FPDF
+from app.billing import COLUMNS, ingest, records, workspace
+
+SERVICES = [
+    ("Compute Engine","N2 instance core","hour",84000,.032),
+    ("BigQuery","Analysis on demand","TiB",285,6.25),
+    ("Cloud SQL","PostgreSQL CPU","hour",20600,.051),
+    ("Cloud Storage","Standard storage","GiBy.mo",32000,.021),
+    ("Cloud Run","Request CPU","vCPU second",18000000,.000024),
+    ("Networking","Inter-region transfer","GiBy",15800,.021),
+    ("Cloud Logging","Log ingestion","GiBy",420,.5),
+]
+PROJECTS = [
+    ("atlas-prod","Platform","us-central1",.42),
+    ("lake-analytics","Data","europe-west1",.32),
+    ("shop-api","Commerce","asia-south1",.18),
+    ("lab-sandbox","Unallocated","us-east1",.08),
+]
 
 
-def sample(month, costs):
-    pdf = FPDF()
-    pdf.add_page()
-    pdf.set_font("Helvetica", size=12)
-    total = sum(costs)
-    name = calendar.month_name[month]
-    lines = [
-        "Synthetic AWS statement for demonstration only",
-        "Account number: 000000000000", f"Statement Number: DEMO{month}",
-        f"Statement Date: {name} {calendar.monthrange(2026, month)[1]}, 2026",
-        f"billing period {name} 1 - {name} {calendar.monthrange(2026, month)[1]}, 2026",
-        f"Total for this statement in USD USD {total:.2f}",
-        f"000 INR {total * 85:,.2f}", "1 USD = 85.00 INR", "Detail"
-    ]
-    for label, cost in zip(["Elastic Compute Cloud", "Simple Storage Service", "Virtual Private Cloud",
-                            "CloudWatch", "Relational Database Service"], costs, strict=True):
-        base = round(cost / 1.18, 2)
-        lines.extend([f"Amazon {label} USD {cost:.2f}", f"Charges USD {base:.2f}", f"GST USD {cost-base:.2f}"])
-    for line in lines:
-        pdf.cell(0, 8, line, new_x="LMARGIN", new_y="NEXT")
-    return bytes(pdf.output())
+def sample(months=range(1,13)):
+    output=io.StringIO()
+    writer=csv.writer(output)
+    writer.writerow(COLUMNS)
+    for m in months:
+        year=2025 if m==0 else 2026
+        month=m or 12
+        count=calendar.monthrange(year,month)[1]
+        for day in range(1,count+1):
+            for i,(project,team,region,share) in enumerate(PROJECTS):
+                for j,(service,sku,unit,base,price) in enumerate(SERVICES):
+                    if i==3 and j==4 and m<12 or i==3 and j==6 and m==12:
+                        continue
+                    factor=[.71,.73,.82,.79,.91,.93,.87,.96,1.05,1.03,1.15,1.09,1.17][m]
+                    if i==1 and j==1 and m==12:
+                        factor*=1.7
+                    quantity=round(base*share*factor*(1+.19*math.sin(day*1.7+i+j))/count,4)
+                    cost=round(quantity*price*(1.08 if m==12 and j==0 else 1),6)
+                    credit=round(-cost*((.14 if m==12 else .18) if j in (0,2) else .03),6)
+                    writer.writerow(["GCP",f"{year}-{month:02}-{day:02}",project,service,sku,region,team,
+                                     unit,"USD",quantity,cost,credit])
+    return output.getvalue().encode()
 
 
-def demo():
-    from app.main import CloudPulseApp, available
-    from app.utils.config import Config
-    for month, costs in enumerate([(120, 55, 35, 10, 60), (130, 60, 45, 15, 65),
-                                   (180, 65, 48, 18, 70), (160, 70, 45, 12, 75)], 1):
-        key = f"2026-{month:02d}"
-        folder = Path(Config.INPUT_DIR) / key if month < 4 else Path("runtime/samples")
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"demo-{key}.pdf"
-        if not path.exists():
-            path.write_bytes(sample(month, costs))
-        if month < 4 and key not in available():
-            CloudPulseApp().process_month(key)
-
-
-if __name__ == "__main__":
+if __name__=="__main__":
     import uvicorn
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true")
-    parser.add_argument("--port", type=int, default=8000)
-    args = parser.parse_args()
-    if not Path("frontend/dist/index.html").exists():
-        parser.error("Run npm --prefix frontend run build first.")
-    if args.demo:
-        os.environ.update(INPUT_DIR="runtime/demo/cloudpulse/input", OUTPUT_DIR="runtime/demo/cloudpulse/output",
-                          FINOPS_DEMO="1", KNOWLEDGE_BASE="runtime/demo/cloudpulse/history.json")
-        demo()
-    uvicorn.run("backend.main:app", host="127.0.0.1", port=args.port)
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--demo",action="store_true")
+    parser.add_argument("--port",type=int,default=8001)
+    parser.add_argument("--import-csv",type=Path)
+    parser.add_argument("--replace",action="store_true")
+    args=parser.parse_args()
+    os.environ["GCP_DEMO"]="1" if args.demo else "0"
+    if args.import_csv:
+        if args.demo:
+            parser.error("Use --import-csv without --demo.")
+        print(ingest(args.import_csv.read_bytes(),args.replace))
+    else:
+        if not Path("frontend/dist/index.html").exists():
+            parser.error("Build the frontend first.")
+        if args.demo:
+            if not next(records(), None):
+                ingest(sample())
+            (workspace()/"sample-2025-12.csv").write_bytes(sample([0]))
+        uvicorn.run("backend.main:app",host="127.0.0.1",port=args.port)

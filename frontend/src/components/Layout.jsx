@@ -39,17 +39,18 @@ export default function Layout({user}) {
         if(res.status===401) return window.location.replace('/');
         if(!res.ok) return;
         const next=await res.json();
-        if(next.username!==user.username || next.role!==user.role || JSON.stringify(next.services)!==JSON.stringify(user.services)) window.location.replace('/');
+        if(next.username!==user.username || next.role!==user.role || JSON.stringify(next.projects)!==JSON.stringify(user.projects)) window.location.replace('/');
       } catch { /* health indicator reports connectivity */ }
     }, 15000);
     return () => clearInterval(interval);
   }, [user]);
 
   const navigation = [
-    { name: 'Dashboard', path: '/', icon: BarChart3 },
-    { name: 'Analysis', path: '/analysis', icon: PieChart },
-    { name: 'Recommendations', path: '/recommendations', icon: Lightbulb },
-    { name: 'Upload Bill', path: '/upload', icon: UploadCloud },
+    { name: 'Cost overview', path: '/', icon: BarChart3 },
+    { name: 'Cost explorer', path: '/analysis', icon: PieChart },
+    { name: 'Usage', path: '/usage', icon: Activity },
+    { name: 'Cost drivers', path: '/recommendations', icon: Lightbulb },
+    { name: 'Import data', path: '/upload', icon: UploadCloud },
     { name: 'Reports', path: '/reports', icon: Download },
   ].filter(item => user.role === 'owner' ||
     !['/upload','/reports'].includes(item.path) && (user.role==='analyst' || item.path!=='/recommendations'));
@@ -58,14 +59,14 @@ export default function Layout({user}) {
     <div className="flex h-screen bg-finops-bg overflow-hidden flex-col md:flex-row">
 
       {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-finops-card border-r border-finops-border flex-shrink-0 flex flex-col">
+      <aside className="w-full md:w-56 bg-finops-card border-r border-finops-border flex-shrink-0 flex flex-col">
         {/* Logo Area */}
         <div className="h-16 flex items-center px-6 border-b border-finops-border">
           <a href="/" aria-label="CloudPulse - refresh dashboard" className="flex items-center gap-2 text-finops-text font-bold text-lg">
             <div className="w-8 h-8 rounded bg-gradient-to-br from-finops-primary to-finops-accent flex items-center justify-center shadow-glow">
               <Activity size={18} className="text-white" />
             </div>
-            CloudPulse
+            CloudPulse <span className="text-xs text-finops-accent">GCP</span>
           </a>
         </div>
 
@@ -77,7 +78,7 @@ export default function Layout({user}) {
             return (
               <Link
                 key={item.name}
-                to={item.path}
+                to={{pathname:item.path,search:location.search}}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 ${
                   isActive
                   ? 'bg-finops-primary/10 text-finops-primary border border-finops-primary/20 shadow-[inset_0px_0px_10px_rgba(37,99,235,0.1)]'
@@ -105,14 +106,14 @@ export default function Layout({user}) {
         {/* Topbar */}
         <header className="h-16 glass-panel overflow-visible border-x-0 border-t-0 rounded-none flex items-center justify-between px-6 z-10 flex-shrink-0">
           <h1 className="text-lg font-semibold text-finops-text capitalize">
-            {location.pathname === '/' ? 'Dashboard Overview' : location.pathname === '/access' ? 'Team access' : location.pathname.substring(1).replace('-', ' ')}
+            <span className="hidden md:inline text-finops-textMuted font-normal text-sm">Google Cloud &nbsp;/&nbsp; </span>{navigation.find(n=>n.path===location.pathname)?.name || location.pathname.slice(1)}
           </h1>
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-finops-bg border border-finops-border">
               <div className={`w-2.5 h-2.5 rounded-full ${healthInfo ? 'bg-finops-success shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-finops-danger'} animate-pulse`}></div>
               <span className="text-xs font-medium text-finops-textMuted">
-                {healthInfo ? 'Connected' : 'Offline'}
+                {healthInfo ? healthInfo.demo?'Synthetic data':'CSV workspace' : 'Offline'}
               </span>
             </div>
 
@@ -121,10 +122,10 @@ export default function Layout({user}) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-8">
-          <div className="max-w-[1500px] mx-auto space-y-6 fade-in">
-            {healthInfo?.demo && <p className="text-xs text-finops-accent">Demo workspace &middot; Synthetic statements only</p>}
-            {user.role !== 'owner' && <div className="text-sm text-finops-textMuted break-words">Assigned services &middot; {user.services.join(', ')}</div>}
+        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+          <div className="max-w-[1750px] mx-auto space-y-4 fade-in">
+
+            {user.role !== 'owner' && <div className="text-sm text-finops-textMuted break-words">Assigned projects &middot; {user.projects.join(', ')}</div>}
             <Outlet />
           </div>
         </main>

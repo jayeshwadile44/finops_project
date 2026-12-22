@@ -1,4 +1,4 @@
-﻿"""Local workspace identities and server-side permissions."""
+"""Local workspace identities and server-side permissions."""
 import base64
 import hashlib
 import io
@@ -15,16 +15,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, HttpUrl, ConfigDict
 
-from app.main import available, load_report
-from app.utils.config import Config
+from app.billing import project_names, workspace
 
 router = APIRouter()
-COOKIE = "cloudpulse_session"
+COOKIE = "cloudpulse_gcp_session"
 
 
 @contextmanager
 def database():
-    path = Path(os.environ.get("CLOUDPULSE_DB", Path(Config.OUTPUT_DIR) / ".accounts.sqlite3"))
+    path = Path(os.environ.get("CLOUDPULSE_DB", workspace() / ".accounts.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
@@ -64,7 +63,7 @@ def start_session(db, response, username):
 
 
 def public(row):
-    return dict(username=row["username"], role=row["role"], services=json.loads(row["scope"] or "[]"),
+    return dict(username=row["username"], role=row["role"], projects=json.loads(row["scope"] or "[]"),
                 profile=json.loads(row["profile"]), protected=bool(row["password"]))
 
 
@@ -111,7 +110,7 @@ class Profile(BaseModel):
 
 class Grant(BaseModel):
     role: Literal["viewer", "analyst"]
-    services: list[str] = Field(default_factory=list, max_length=200)
+    projects: list[str] = Field(default_factory=list, max_length=200)
 
 
 class Member(Login, Grant):
@@ -179,20 +178,20 @@ def save_profile(profile: Profile, user=Depends(current)):
 
 
 def catalog():
-    return sorted({s["service_name"] for month in available() for s in load_report(month).get("services", [])})
+    return project_names()
 
 
 def scope(data):
-    if not data.services or not set(data.services).issubset(catalog()):
-        raise HTTPException(422, "Select at least one available service.")
-    return json.dumps(sorted(set(data.services)))
+    if not data.projects or not set(data.projects).issubset(catalog()):
+        raise HTTPException(422, "Select at least one available project.")
+    return json.dumps(sorted(set(data.projects)))
 
 
 @router.get("/members")
 def members(user=Depends(owner)):
     with database() as db:
         rows = db.execute("SELECT username,role,scope FROM users WHERE role!='owner' ORDER BY username")
-        return {"catalog": catalog(), "members": [dict(username=r[0], role=r[1], services=json.loads(r[2])) for r in rows]}
+        return {"catalog": catalog(), "members": [dict(username=r[0], role=r[1], projects=json.loads(r[2])) for r in rows]}
 
 
 @router.post("/members")

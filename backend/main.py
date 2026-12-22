@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.api.router import router
 from backend.accounts import router as accounts
 
-app = FastAPI(title="CloudPulse")
+app = FastAPI(title="CloudPulse GCP")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "test", "testserver"])
 app.include_router(accounts, prefix="/api")
 app.include_router(router, prefix="/api")
@@ -28,7 +28,7 @@ async def protect(request: Request, call_next):
     if request.method == "POST":
         origin = request.headers.get("origin")
         if origin and origin != str(request.base_url).rstrip("/") and origin not in (
-            "http://localhost:5173", "http://127.0.0.1:5173"
+            "http://localhost:5174", "http://127.0.0.1:5174"
         ):
             return Response(status_code=403)
         if int(request.headers.get("content-length", "0")) > 11 * 1024 * 1024:
@@ -49,6 +49,7 @@ if (dist / "index.html").exists():
         return FileResponse(dist / "favicon.svg")
 
     @app.get("/", include_in_schema=False)
+    @app.get("/usage", include_in_schema=False)
     @app.get("/analysis", include_in_schema=False)
     @app.get("/upload", include_in_schema=False)
     @app.get("/reports", include_in_schema=False)
