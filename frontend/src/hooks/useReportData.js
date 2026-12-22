@@ -10,11 +10,11 @@ export default function useReportData(selectedMonth) {
 
     let isMounted = true;
     const fetchReportData = async () => {
+      setData(null);
       setLoading(true);
       setError(null);
       try {
-        const baseUrl = import.meta.env.VITE_API_BASE_URL || '';
-        const res = await fetch(`${baseUrl}/api/reports/${selectedMonth}`);
+        const res = await fetch(`/api/reports/${selectedMonth}`);
         if (!res.ok) throw new Error("Failed to load report data");
         const json = await res.json();
         if (isMounted) setData(json);

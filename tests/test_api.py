@@ -186,7 +186,7 @@ async def test_get_recommendations_with_month_param(client, sample_analysis):
 @pytest.mark.asyncio
 async def test_upload_file_success(client, temp_dirs):
     input_dir, _ = temp_dirs
-    fake_pdf_content = b"%PDF fake content"
+    fake_pdf_content = b"%PDF-1.7 fake content"
     files = {"file": ("statement_2025-05.pdf", fake_pdf_content, "application/pdf")}
     data = {"month": "2025-05"}
     response = await client.post("/api/upload", files=files, data=data)
@@ -198,7 +198,7 @@ async def test_upload_file_success(client, temp_dirs):
 
 @pytest.mark.asyncio
 async def test_upload_file_month_inferred_from_filename(client, temp_dirs):
-    fake_pdf_content = b"%PDF fake content"
+    fake_pdf_content = b"%PDF-1.7 fake content"
     files = {"file": ("aws_statement_2025-06.pdf", fake_pdf_content, "application/pdf")}
     response = await client.post("/api/upload", files=files)
     assert response.status_code == 200
@@ -207,7 +207,7 @@ async def test_upload_file_month_inferred_from_filename(client, temp_dirs):
 
 @pytest.mark.asyncio
 async def test_upload_file_fails_without_month_and_no_date_in_filename(client):
-    fake_pdf_content = b"%PDF fake content"
+    fake_pdf_content = b"%PDF-1.7 fake content"
     files = {"file": ("myfile.pdf", fake_pdf_content, "application/pdf")}
     response = await client.post("/api/upload", files=files)
     assert response.status_code == 400

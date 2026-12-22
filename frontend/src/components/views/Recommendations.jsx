@@ -24,14 +24,14 @@ export default function Recommendations({ reports, selectedMonth, onChangeMonth 
   return (
     <div className="space-y-6 slide-up">
       <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-finops-card p-4 rounded-xl border border-finops-border shadow-sm">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+        <h2 className="text-xl font-bold text-finops-text flex items-center gap-2">
           <Target className="text-finops-accent" /> Optimization Recommendations
         </h2>
         <div className="flex items-center gap-3">
           <label className="text-sm text-finops-textMuted font-medium">Billing Period:</label>
-          <select 
-            className="form-control py-1.5 w-40 text-sm" 
-            value={selectedMonth || ''} 
+          <select aria-label="Billing period"
+            className="form-control py-1.5 w-40 text-sm"
+            value={selectedMonth || ''}
             onChange={e => onChangeMonth(e.target.value)}
           >
             {reports.map(m => <option key={m} value={m}>{m}</option>)}
@@ -39,6 +39,7 @@ export default function Recommendations({ reports, selectedMonth, onChangeMonth 
         </div>
       </div>
 
+      {!reports.length && <p>No reports yet. Choose Upload Bill to analyze a statement.</p>}
       {loading && <div className="p-8 text-center animate-pulse text-finops-primary">Analyzing recommendations...</div>}
       {error && <div className="p-4 bg-finops-danger/10 border text-finops-danger rounded-lg">Error: {error}</div>}
 
@@ -53,18 +54,17 @@ export default function Recommendations({ reports, selectedMonth, onChangeMonth 
                   </div>
                   <div className="flex-1">
                     <div className="flex justify-between items-start mb-2">
-                      <h4 className="font-semibold text-finops-text text-lg">{rec.category}</h4>
+                      <h4 className="font-semibold text-finops-text text-lg">{rec.title}</h4>
                       <span className={`badge ${getPriorityBadgeClass(rec.priority)} capitalize`}>
                         {rec.priority} Priority
                       </span>
                     </div>
                     <p className="text-finops-textMuted text-sm leading-relaxed">
-                      {rec.message}
+                      {rec.service}
                     </p>
-                    <div className="mt-4 pt-4 border-t border-finops-border/50 flex gap-2">
-                      <button className="btn btn-secondary py-1.5 px-3 text-xs">View Affected Resources</button>
-                      <button className="btn btn-primary py-1.5 px-3 text-xs">Acknowledge</button>
-                    </div>
+                    <ul className="mt-4 pt-4 border-t border-finops-border list-disc pl-5 space-y-3 text-sm">
+                      {rec.action_items.map(action => <li key={action}>{action}</li>)}
+                    </ul>
                   </div>
                 </div>
               ))}
@@ -74,7 +74,7 @@ export default function Recommendations({ reports, selectedMonth, onChangeMonth 
               <div className="w-16 h-16 bg-finops-success/10 text-finops-success rounded-full flex items-center justify-center mb-4">
                 <Target size={32} />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">Highly Optimized!</h3>
+              <h3 className="text-xl font-bold text-finops-text mb-2">Highly Optimized!</h3>
               <p className="text-finops-textMuted max-w-md">We didn't find any actionable cost optimization recommendations for this billing period.</p>
             </div>
           )}

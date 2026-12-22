@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+*.py[cod]
+.coverage*
+.pytest_cache/
+data/
+knowledge_base.json
+runtime/
+node_modules/
+dist/
+*.log

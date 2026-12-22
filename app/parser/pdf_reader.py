@@ -11,6 +11,8 @@ class PDFReader:
         text = ""
         try:
             with pdfplumber.open(pdf_path) as pdf:
+                if len(pdf.pages) > 50:
+                    raise ValueError("Maximum 50 pages")
                 for page in pdf.pages:
                     page_text = page.extract_text()
                     if page_text:

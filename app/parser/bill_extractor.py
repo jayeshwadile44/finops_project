@@ -9,7 +9,7 @@ class BillExtractor:
     def extract_metadata(text: str) -> Dict[str, Any]:
         """Extracts billing metadata using regex."""
         metadata = {}
-        
+
         # Regex patterns for AWS summary statements
         patterns = {
             "account_number": r"Account number:[^\d]*(\d+)",
@@ -29,17 +29,17 @@ class BillExtractor:
                     metadata["billing_period_end"] = match.group(2).strip()
                 else:
                     metadata[key] = match.group(1).strip()
-        
+
         return metadata
 
     @staticmethod
     def extract_service_charges(text: str) -> List[Dict[str, Any]]:
         """Extracts service-wise charges from the summary table."""
         services = []
-        detail_section = re.split(r"Detail\n", text, flags=re.IGNORECASE)
+        detail_section = re.split(r"Detail[ \t]*\r?\n", text, flags=re.IGNORECASE)
         if len(detail_section) < 2:
             return services
-            
+
         lines = detail_section[1].strip().split("\n")
         i = 0
         while i < len(lines):
@@ -49,17 +49,18 @@ class BillExtractor:
             if m and "Total" not in m.group(1) and "Charges" not in m.group(1) and "GST" not in m.group(1):
                 service_name = m.group(1).strip()
                 total_usd = m.group(2)
-                
+
                 # Check next two lines for Charges and GST
                 charges_usd = "0.00"
                 gst_usd = "0.00"
+                m_charge = m_gst = None
                 if i + 1 < len(lines):
                     m_charge = re.match(r"^Charges\s+USD\s+([\d,]+\.\d{2})$", lines[i+1].strip())
                     if m_charge: charges_usd = m_charge.group(1)
                 if i + 2 < len(lines):
                     m_gst = re.match(r"^GST\s+USD\s+([\d,]+\.\d{2})$", lines[i+2].strip())
                     if m_gst: gst_usd = m_gst.group(1)
-                    
+
                 if m_charge and m_gst:
                     services.append({
                         "service_name": service_name,
@@ -69,5 +70,5 @@ class BillExtractor:
                     })
                     i += 2
             i += 1
-                
+
         return services

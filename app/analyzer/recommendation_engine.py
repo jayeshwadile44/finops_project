@@ -7,13 +7,13 @@ logger = setup_logger(__name__)
 class RecommendationEngine:
     @staticmethod
     def generate_recommendations(
-        top_services: List[ServiceCharge], 
-        risk: ConcentrationRisk, 
+        top_services: List[ServiceCharge],
+        risk: ConcentrationRisk,
         is_summary: bool = True
     ) -> List[Recommendation]:
         """Generates cost optimization recommendations."""
         recs = []
-        
+
         # Mapping service names to advice
         rules = {
             "Amazon Virtual Private Cloud": {
@@ -62,10 +62,10 @@ class RecommendationEngine:
             # Fuzzy match for service name
             matched_rule = None
             for key, rule in rules.items():
-                if key.lower() in svc.service_name.lower():
+                if "".join(key.lower().split()) in "".join(svc.service_name.lower().split()):
                     matched_rule = rule
                     break
-            
+
             if matched_rule:
                 recs.append(Recommendation(
                     service=svc.service_name,
@@ -84,5 +84,5 @@ class RecommendationEngine:
                 ],
                 priority="Medium"
             ))
-            
+
         return recs

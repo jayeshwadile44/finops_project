@@ -1,150 +1,131 @@
+"""Single-user statement pipeline, shared by the CLI and HTTP server."""
 import argparse
-import os
-import sys
+import calendar
 import json
-from typing import List
+import re
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import RLock
 
-# Add project root to path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from app.utils.config import Config
-from app.utils.logger import setup_logger
-from app.parser.pdf_reader import PDFReader
-from app.parser.bill_extractor import BillExtractor
-from app.parser.normalizer import Normalizer
 from app.analyzer.cost_analyzer import CostAnalyzer
-from app.analyzer.recommendation_engine import RecommendationEngine
 from app.analyzer.history_engine import HistoryEngine
+from app.analyzer.recommendation_engine import RecommendationEngine
+from app.models.schemas import AnalysisReport, BillingSummary, ServiceCharge
+from app.parser.bill_extractor import BillExtractor
+from app.parser.pdf_reader import PDFReader
 from app.reporter.report_writer import ReportWriter
-from app.models.schemas import BillingSummary, ServiceCharge, AnalysisReport
+from app.utils.config import Config
+from generate_manager_reports import generate_reports
 
-logger = setup_logger("JugalFinOps")
+MONTH = re.compile(r"[1-9][0-9]{3}-(?:0[1-9]|1[0-2])")
+LOCK = RLock()
+MAX_SIZE = 10 * 1024 * 1024
+
+
+class InvalidStatement(ValueError):
+    pass
+
+
+def amount(value):
+    if not value or not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.[0-9]+", value):
+        raise InvalidStatement("Missing or invalid billing amount. Check the statement format.")
+    return Decimal(value.replace(",", ""))
+
+
+def extract(path, month):
+    if path.stat().st_size > MAX_SIZE:
+        raise InvalidStatement("PDF exceeds 10 MiB.")
+    text = PDFReader.extract_text(path)
+    meta = BillExtractor.extract_metadata(text)
+    rows = BillExtractor.extract_service_charges(text)
+    if not rows or not meta.get("account_number") or not meta.get("statement_number"):
+        raise InvalidStatement("Use a readable AWS statement with a Detail section, Charges and GST (max 50 pages).")
+    year, number = map(int, month.split("-"))
+    end = meta.get("billing_period_end", "").replace(" ", "")
+    if end.lower() != f"{calendar.month_name[number]}{calendar.monthrange(year, number)[1]},{year}".lower():
+        raise InvalidStatement("Billing period does not match the selected month.")
+    total = amount(meta.get("total_usd"))
+    if sum(amount(row["total_usd"]) for row in rows) != total:
+        raise InvalidStatement("Service costs do not match the statement total. Review the PDF.")
+    services = []
+    for row in rows:
+        fields = {k: amount(row[k]) for k in ("charges_usd", "gst_usd", "total_usd")}
+        if abs(fields["charges_usd"] + fields["gst_usd"] - fields["total_usd"]) > Decimal("0.01"):
+            raise InvalidStatement("Charges and GST do not match a service total.")
+        services.append(ServiceCharge(service_name=row["service_name"], **fields))
+    billing = BillingSummary(
+        account_number="********" + meta["account_number"][-4:],
+        statement_number="Redacted", statement_date=meta.get("statement_date", ""),
+        billing_period_start=meta.get("billing_period_start", ""), billing_period_end=meta["billing_period_end"],
+        total_usd=total, total_inr=amount(meta.get("total_inr")),
+        currency_conversion_rate=amount(meta.get("conversion_rate")),
+    )
+    result = CostAnalyzer.analyze_spend(services, billing.total_usd)
+    return AnalysisReport(month=month, billing_summary=billing, services=services,
+                          recommendations=RecommendationEngine.generate_recommendations(
+                              result["top_services"], result["concentration_risk"]), **result)
+
+
+def available():
+    root = Path(Config.OUTPUT_DIR)
+    return sorted(p.name for p in root.iterdir() if MONTH.fullmatch(p.name)
+                  and (p / "analysis.json").is_file()) if root.exists() else []
+
+
+def load_report(month):
+    if not MONTH.fullmatch(month):
+        raise InvalidStatement("Invalid month.")
+    return json.loads((Path(Config.OUTPUT_DIR) / month / "analysis.json").read_text(encoding="utf8"))
+
 
 class JugalFinOpsApp:
-    def __init__(self):
-        Config.ensure_dirs()
-        self.history = HistoryEngine()
-        self.processed_files = self._load_processed_log()
+    def process_month(self, month):
+        if not MONTH.fullmatch(month):
+            raise InvalidStatement("Expected YYYY-MM.")
+        with LOCK:
+            folder = Path(Config.INPUT_DIR) / month
+            files = [p for p in folder.glob("*") if p.suffix.lower() == ".pdf"]
+            if not files:
+                raise FileNotFoundError("No statement uploaded.")
+            if len(files) != 1:
+                raise InvalidStatement("Use one PDF per month in this workspace.")
+            root = Path(Config.OUTPUT_DIR)
+            root.mkdir(parents=True, exist_ok=True)
+            target = root / month
+            if target.exists():
+                raise FileExistsError("This month already has a report.")
+            report = extract(files[0], month)
+            history = HistoryEngine()
+            history.history = {"processed_months": {m: load_report(m) for m in available() if m < month}}
+            report.month_over_month_observations = history.compare_month(month, report.model_dump())
+            with TemporaryDirectory(dir=root) as tmp:
+                stage = Path(tmp) / "artifacts"
+                ReportWriter.write_json(report, stage)
+                ReportWriter.write_markdown(report, stage)
+                generate_reports(report.model_dump(), stage)
+                stage.rename(target)
+            return report
 
-    def _load_processed_log(self) -> List[str]:
-        if os.path.exists(Config.PROCESSED_LOG):
-            try:
-                with open(Config.PROCESSED_LOG, 'r') as f:
-                    return json.load(f)
-            except:
-                pass
-        return []
 
-    def _save_processed_log(self):
-        with open(Config.PROCESSED_LOG, 'w') as f:
-            json.dump(self.processed_files, f)
+def main():
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--process-all", action="store_true")
+    group.add_argument("--process-latest", action="store_true")
+    group.add_argument("--process-month")
+    args = parser.parse_args()
+    Config.ensure_dirs()
+    months = sorted(p.name for p in Path(Config.INPUT_DIR).iterdir() if MONTH.fullmatch(p.name))
+    if args.process_month:
+        months = [args.process_month]
+    elif args.process_latest:
+        months = months[-1:]
+    for month in months:
+        if month not in available():
+            JugalFinOpsApp().process_month(month)
+            print("Published", month)
 
-    def process_month(self, month_str: str):
-        """Processes a single month directory."""
-        month_dir = os.path.join(Config.INPUT_DIR, month_str)
-        if not os.path.exists(month_dir):
-            logger.error(f"Directory for month {month_str} not found: {month_dir}")
-            return
-
-        # Look for PDF
-        bill_files = [f for f in os.listdir(month_dir) if f.endswith(".pdf")]
-        if not bill_files:
-            logger.warning(f"No PDF found in {month_dir}")
-            return
-
-        for bill_file in bill_files:
-            pdf_path = os.path.join(month_dir, bill_file)
-            if pdf_path in self.processed_files:
-                logger.info(f"Skipping already processed file: {bill_file}")
-                continue
-
-            logger.info(f"Processing {bill_file}...")
-            
-            # 1. Extract Text
-            raw_text = PDFReader.extract_text(pdf_path)
-            if not raw_text:
-                continue
-
-            # 2. Extract Data
-            raw_metadata = BillExtractor.extract_metadata(raw_text)
-            raw_services = BillExtractor.extract_service_charges(raw_text)
-
-            # 3. Normalize
-            billing_summary = BillingSummary(
-                account_number=raw_metadata.get("account_number", ""),
-                statement_number=raw_metadata.get("statement_number", ""),
-                statement_date=raw_metadata.get("statement_date", ""),
-                billing_period_start=raw_metadata.get("billing_period_start", ""),
-                billing_period_end=raw_metadata.get("billing_period_end", ""),
-                total_usd=Normalizer.clean_float(raw_metadata.get("total_usd")),
-                total_inr=Normalizer.clean_float(raw_metadata.get("total_inr")),
-                currency_conversion_rate=Normalizer.clean_float(raw_metadata.get("conversion_rate"))
-            )
-            
-            normalized_services = [ServiceCharge(**s) for s in Normalizer.normalize_services(raw_services)]
-
-            # 4. Analyze
-            analysis_results = CostAnalyzer.analyze_spend(normalized_services, billing_summary.total_usd)
-            
-            recs = RecommendationEngine.generate_recommendations(
-                analysis_results["top_services"],
-                analysis_results["concentration_risk"]
-            )
-
-            # 5. Build Report
-            report = AnalysisReport(
-                month=month_str,
-                billing_summary=billing_summary,
-                services=normalized_services,
-                top_services=analysis_results["top_services"],
-                zero_cost_services=analysis_results["zero_cost_services"],
-                concentration_risk=analysis_results["concentration_risk"],
-                recommendations=recs
-            )
-
-            # 6. History Comparison
-            observations = self.history.compare_month(month_str, report.model_dump())
-            report.month_over_month_observations = observations
-
-            # 7. Write Outputs
-            output_dir = os.path.join(Config.OUTPUT_DIR, month_str)
-            ReportWriter.write_json(report, output_dir)
-            ReportWriter.write_markdown(report, output_dir)
-
-            # 8. Save State
-            self.history.save_month_data(month_str, report.model_dump())
-            self.processed_files.append(pdf_path)
-            self._save_processed_log()
-            
-            logger.info(f"Successfully processed {month_str}")
-
-    def run(self):
-        parser = argparse.ArgumentParser(description="Jugal FinOps App CLI")
-        group = parser.add_mutually_exclusive_group(required=True)
-        group.add_argument("--process-latest", action="store_true", help="Process the latest available month")
-        group.add_argument("--process-month", type=str, help="Process a specific month (YYYY-MM)")
-        group.add_argument("--process-all", action="store_true", help="Process all available months in order")
-
-        args = parser.parse_args()
-
-        if not os.path.exists(Config.INPUT_DIR):
-            logger.error(f"Input directory not found: {Config.INPUT_DIR}")
-            return
-
-        months = sorted([d for d in os.listdir(Config.INPUT_DIR) if os.path.isdir(os.path.join(Config.INPUT_DIR, d))])
-        
-        if not months:
-            logger.warning("No month folders found in input directory.")
-            return
-
-        if args.process_latest:
-            self.process_month(months[-1])
-        elif args.process_month:
-            self.process_month(args.process_month)
-        elif args.process_all:
-            for month in months:
-                self.process_month(month)
 
 if __name__ == "__main__":
-    app = JugalFinOpsApp()
-    app.run()
+    main()
