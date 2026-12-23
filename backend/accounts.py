@@ -15,10 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, HttpUrl, ConfigDict
 
+from app import edition
 from app.billing import project_names, workspace
 
 router = APIRouter()
-COOKIE = "cloudpulse_gcp_session"
+COOKIE = f"cloudpulse_{edition.ID}_session"
 
 
 @contextmanager
@@ -183,7 +184,7 @@ def catalog():
 
 def scope(data):
     if not data.projects or not set(data.projects).issubset(catalog()):
-        raise HTTPException(422, "Select at least one available project.")
+        raise HTTPException(422, "Select at least one item from the list.")
     return json.dumps(sorted(set(data.projects)))
 
 

@@ -207,8 +207,8 @@ export function Access({user,update}) {
   return <div className="grid lg:grid-cols-2 gap-5 max-w-6xl mx-auto">
     <section className="glass-panel p-6 space-y-5">
       <h2 className="font-semibold text-xl">Workspace access</h2>
-      <p className="text-sm text-finops-textMuted">Viewers see assigned costs and trends. Analysts also see cost drivers. Only you can import billing data, export full reports and manage access.</p>
-      <div className="flex justify-between"><strong>owner</strong><span className="badge badge-success">All projects</span></div>
+      <p className="text-sm text-finops-textMuted">Viewers see assigned costs and trends. Analysts can also work on the action plan. Only you can import billing data, export full reports and manage access.</p>
+      <div className="flex justify-between"><strong>owner</strong><span className="badge badge-success">Everything</span></div>
       {team.members.map(m=><div className="border-t border-finops-border pt-4 space-y-2" key={m.username}>
         <div className="flex items-center justify-between"><strong>{m.username}</strong><span className="badge badge-info capitalize">{m.role}</span></div>
         <p className="text-sm text-finops-textMuted">{m.projects.join(', ')}</p>
@@ -227,8 +227,8 @@ export function Access({user,update}) {
         <label className="block text-sm">Initial password<input name="password" type="password" required minLength={12} maxLength={128} placeholder="12 or more characters" autoComplete="new-password" className="form-control mt-2"/></label>
       </>}
       <label className="block text-sm">Role<select className="form-control mt-2" name="role" defaultValue={edit?.role||'viewer'}><option value="viewer">Viewer</option><option value="analyst">Analyst</option></select></label>
-      <fieldset className="space-y-2 text-sm"><legend className="heading-sub">Allowed GCP projects</legend>
-        {team.catalog.length===0 && <p>Upload a billing export to populate the service list.</p>}
+      <fieldset className="space-y-2 text-sm"><legend className="heading-sub">What this person can see</legend>
+        {team.catalog.length===0 && <p>Upload a bill to populate this list.</p>}
         {team.catalog.map(s=><label className="flex items-center gap-2" key={s}><input type="checkbox" name="projects" value={s} defaultChecked={edit?.projects.includes(s)}/>{s}</label>)}
       </fieldset>
       <button className="btn btn-primary">{edit?'Update permissions':'Create account'}</button>

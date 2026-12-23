@@ -1,21 +1,14 @@
-# tests/conftest.py
-# ---------------------------------------------------------------------------
-# Shared fixtures and pytest configuration for the CloudPulse test suite.
-# ---------------------------------------------------------------------------
-import sys
 import os
+import sys
 
-# Ensure the project root is on sys.path so all `app.*` imports resolve
-# correctly when running `pytest` from any working directory.
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 
 
 @pytest.fixture(autouse=True)
-def isolate_login(monkeypatch, tmp_path):
+def isolated_workspace(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLOUDPULSE_HOME", str(tmp_path))
     monkeypatch.setenv("CLOUDPULSE_DB", str(tmp_path / "accounts.sqlite3"))
+    monkeypatch.setenv("CLOUDPULSE_DEMO", "0")
     monkeypatch.delenv("FINOPS_PASSWORD", raising=False)
-    monkeypatch.setenv("GCP_HOME",str(tmp_path))
