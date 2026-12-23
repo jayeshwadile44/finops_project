@@ -1,25 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { ThemeContext } from './theme';
 
 export const ThemeProvider = ({ children, username }) => {
   const key = 'finops-theme-' + username;
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem(key) || 'dark';
+  const [theme, changeTheme] = useState(() => {
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch { /* storage can be blocked */ }
+    if (saved) return saved === 'light' ? 'light' : 'dark';
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   });
-
-  useEffect(() => {
-    localStorage.setItem(key, theme);
+  useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-  }, [theme,key]);
-
-  // Support changing theme via a function
-  const changeTheme = (newTheme) => {
-    setTheme(newTheme);
-  };
-
-  return (
-    <ThemeContext.Provider value={{ theme, changeTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+    try { localStorage.setItem(key, theme); } catch { /* preference stays for this visit */ }
+  }, [theme, key]);
+  return <ThemeContext.Provider value={{ theme, changeTheme }}>{children}</ThemeContext.Provider>;
 };

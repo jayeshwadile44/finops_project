@@ -10,3 +10,7 @@ runtime/
 node_modules/
 dist/
 *.log
+
+# Keep billing files private
+*.csv
+*.sqlite3*

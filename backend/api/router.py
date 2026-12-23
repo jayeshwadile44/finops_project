@@ -1,162 +1,121 @@
-import logging
+import json
 import os
 import re
-from pathlib import Path
+from typing import Literal
 
-from decimal import Decimal
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile
+from pydantic import BaseModel, Field
+
+from app import billing, edition, reports
+from app.analytics import FILTERS, analyze
+from app.importers import MAX_BYTES
 from backend.accounts import current, owner
-from app.models.schemas import ServiceCharge
-from app.analyzer.cost_analyzer import CostAnalyzer
-from app.analyzer.recommendation_engine import RecommendationEngine
-from fastapi import Depends, APIRouter, UploadFile, File, Form, HTTPException
-from fastapi.responses import FileResponse
-
-from app.utils.config import Config
-from app.main import (CloudPulseApp, MONTH, LOCK, MAX_SIZE, InvalidStatement,
-                      available, load_report)
 
 router = APIRouter()
-finops_app = CloudPulseApp()
+MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
+
 
 @router.get("/health")
-def health_check():
-    return {"status": "ok", "app": "CloudPulse", "connected": True, "demo": os.getenv("FINOPS_DEMO") == "1"}
-
-@router.get("/results")
-@router.get("/reports")
-def list_reports(user=Depends(current)):
-    return {"months": visible_months(user)}
+def health():
+    return {"app": "CloudPulse", "edition": edition.ID, "title": edition.TITLE, "providers": edition.PROVIDERS,
+            "accent": edition.ACCENT, "demo": os.getenv("CLOUDPULSE_DEMO") == "1", "status": "ok"}
 
 
-def visible_months(user):
-    if user["role"] == "owner":
-        return available()
-    return [m for m in available() if any(s["service_name"] in user["services"]
-            for s in load_report(m).get("services", []))]
-
-
-def scoped_report(data, user):
-    if user["role"] == "owner":
-        return data
-    services = [ServiceCharge(**s) for s in data.get("services", [])
-                if s["service_name"] in user["services"]]
-    if not services:
-        raise HTTPException(404, "Report not found")
-    total = sum(Decimal(str(s.total_usd)) for s in services)
-    rate = Decimal(str(data["billing_summary"]["currency_conversion_rate"]))
-    analysis = CostAnalyzer.analyze_spend(services, float(total))
-    recommendations = []
-    if user["role"] == "analyst":
-        recommendations = RecommendationEngine.generate_recommendations(
-            analysis["top_services"], analysis["concentration_risk"])
-    return {"month": data["month"], "services": services, **analysis,
-            "billing_summary": {"total_usd": float(total), "total_inr": float(round(total * rate, 2)),
-                                "currency_conversion_rate": float(rate), "account_number": "Scoped"},
-            "recommendations": recommendations, "month_over_month_observations": []}
-
-
-def validate_month(month):
-    if not MONTH.fullmatch(month):
-        raise HTTPException(400, "Enter a valid billing month (YYYY-MM).")
-
-
-@router.get("/reports/{month}")
-@router.get("/results/{month}")
-def get_report(month: str, user=Depends(current)):
-    validate_month(month)
+@router.post("/upload")
+def upload(file: UploadFile, replace: bool = Form(False), month: str = Form(""), user=Depends(owner)):
     try:
-        return scoped_report(load_report(month), user)
-    except FileNotFoundError:
-        raise HTTPException(404, "Report not found")
+        return billing.ingest(file.file.read(MAX_BYTES + 1), file.filename or "upload", replace, month or None)
+    except FileExistsError as exc:
+        raise HTTPException(409, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
 
 
-@router.get("/history")
-def get_history(user=Depends(current)):
-    return {"history": [
-        {"month": m, "total_usd": d["billing_summary"]["total_usd"],
-         "total_inr": d["billing_summary"]["total_inr"],
-         "observations": d.get("month_over_month_observations", [])}
-        for m in visible_months(user) for d in [get_report(m, user)]
-    ]}
+@router.get("/imports")
+def imports(user=Depends(owner)):
+    return {"imports": billing.imports()}
 
 
-@router.get("/recommendations")
-def get_recommendations(month: str = None, user=Depends(current)):
+class Removal(BaseModel):
+    provider: str
+    month: str
+    source: str = ""
+
+
+@router.post("/imports/remove")
+def remove(data: Removal, user=Depends(owner)):
+    if not billing.remove(data.provider, data.month, data.source):
+        raise HTTPException(404, "That month is not imported.")
+    return {"ok": True}
+
+
+def build(request: Request, user):
+    params = request.query_params
+    try:
+        window = int(params.get("window", 6))
+        budget = float(params.get("budget") or 0)
+    except ValueError:
+        raise HTTPException(400, "Invalid window or budget.")
+    end = params.get("end") or None
+    if not 1 <= window <= 36 or not 0 <= budget <= 1e15 or (end and not MONTH.fullmatch(end)):
+        raise HTTPException(400, "Invalid window, budget or month.")
+    rows = list(billing.records(None if user["role"] == "owner" else set(user["projects"])))
+    currency = rows[0]["currency"] if rows else "USD"
+    data = analyze(rows, billing.actions(), end, window, {k: params.get(k) for k in FILTERS},
+                   user["role"] != "viewer", budget, currency)
+    return data, rows
+
+
+@router.get("/dashboard")
+def dashboard(request: Request, user=Depends(current)):
+    return build(request, user)[0]
+
+
+TYPES = {"pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "management-review"),
+         "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "engineering-actions"),
+         "pdf": ("application/pdf", "summary"), "csv": ("text/csv", "services"), "json": ("application/json", "data")}
+
+
+@router.get("/export/{kind}")
+def export(kind: str, request: Request, user=Depends(owner)):
+    if kind not in TYPES:
+        raise HTTPException(404, "Unknown format")
+    data, rows = build(request, user)
+    if data["empty"]:
+        raise HTTPException(404, "No costs match this selection.")
+    company = request.query_params.get("company", "")[:80]
+    note = request.query_params.get("note", "")[:300]
+    clean = lambda s: "".join(c for c in s if c == "\n" or c.isprintable())
+    company, note = clean(company), clean(note)
+    if kind == "pptx":
+        body = reports.presentation(data, company, note, edition.TITLE)
+    elif kind == "xlsx":
+        body = reports.workbook(data, rows, company, edition.TITLE)
+    elif kind == "pdf":
+        body = reports.pdf(data, company)
+    elif kind == "csv":
+        body = reports.csv_file(data)
+    else:
+        body = json.dumps(data, indent=2)
+    mime, name = TYPES[kind]
+    filename = f"cloudpulse-{edition.ID}-{name}-{data['end']}.{kind}"
+    return Response(body, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+class Action(BaseModel):
+    item: str = Field(pattern="^[a-f0-9]{64}$")
+    status: Literal["Open", "Planned", "In progress", "Done", "Dismissed"]
+    target: int = Field(ge=0, le=80)
+    assignee: str = Field(default="", max_length=80)
+    due: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    note: str = Field(default="", max_length=500)
+
+
+@router.post("/actions")
+def actions(action: Action, request: Request, user=Depends(current)):
     if user["role"] == "viewer":
         raise HTTPException(403, "Analyst access required.")
-    months = visible_months(user)
-    if not months and not month:
-        return {"recommendations": []}
-    month = month or months[-1]
-    return {"month": month, "recommendations": get_report(month, user)["recommendations"]}
-
-
-@router.get("/reports/{month}/download/{file_type}")
-def download_report(month: str, file_type: str, user=Depends(owner)):
-    validate_month(month)
-    file_map = {
-        "json": ("analysis.json", "application/json"),
-        "md": ("analysis.md", "text/markdown"),
-        "pdf": ("manager_report.pdf", "application/pdf"),
-        "ppt": ("manager_presentation.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
-    }
-
-    if file_type not in file_map:
-        raise HTTPException(status_code=400, detail="Invalid file type")
-
-    filename, media_type = file_map[file_type]
-    file_path = os.path.join(Config.OUTPUT_DIR, month, filename)
-
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail=f"{filename} not found. Please ensure it was generated.")
-
-    download_name = f"cloudpulse_{month}{os.path.splitext(filename)[1]}"
-    return FileResponse(file_path, filename=download_name, media_type=media_type)
-
-@router.post("/upload", dependencies=[Depends(owner)])
-def upload_file(file: UploadFile = File(...), month: str = Form(None), analyze: bool = Form(False)):
-    name = file.filename or ""
-    match = re.search(r"[0-9]{4}-[0-9]{2}", name)
-    month = month or (match.group() if match else "")
-    validate_month(month)
-    if not name.lower().endswith(".pdf") or any(c in name for c in "/\\:"):
-        raise HTTPException(400, "Choose a PDF with a plain filename.")
-    if file.size and file.size > MAX_SIZE:
-        raise HTTPException(413, "Maximum file size is 10 MiB.")
-    body = file.file.read(MAX_SIZE + 1)
-    if len(body) > MAX_SIZE:
-        raise HTTPException(413, "Maximum file size is 10 MiB.")
-    if not body.startswith(b"%PDF-"):
-        raise HTTPException(422, "Invalid PDF header.")
-    with LOCK:
-        directory = Path(Config.INPUT_DIR) / month
-        directory.mkdir(parents=True, exist_ok=True)
-        if month in available() or any(p.suffix.lower() == ".pdf" for p in directory.iterdir()):
-            raise HTTPException(409, "A statement already exists for this month. Choose another month.")
-        path = directory / "statement.pdf"
-        with path.open("xb") as dest:
-            dest.write(body)
-        try:
-            if analyze:
-                return process_month(month)
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
-    return {"status": "success", "month": month}
-
-
-@router.post("/process", dependencies=[Depends(owner)])
-def process_month(month: str = Form(...)):
-    validate_month(month)
-    try:
-        finops_app.process_month(month)
-    except InvalidStatement as exc:
-        raise HTTPException(422, str(exc))
-    except FileNotFoundError:
-        raise HTTPException(404, "Missing input PDF or required file.")
-    except FileExistsError:
-        raise HTTPException(409, "A report already exists for this month.")
-    except Exception:
-        logging.exception("Processing failed")
-        raise HTTPException(500, "Report generation failed. Check the server log.")
-    return {"status": "success", "month": month}
+    if not any(a["item"] == action.item for a in build(request, user)[0].get("actions", [])):
+        raise HTTPException(404, "That action is outside your current view.")
+    billing.save_action(action.item, action.status, action.target, action.assignee, action.due, action.note, user["username"])
+    return {"saved": True}

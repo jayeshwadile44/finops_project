@@ -1,5 +1,5 @@
 {
-  "name": "cloudpulse",
+  "name": "cloudpulse-aws",
   "private": true,
   "version": "0.0.0",
   "type": "module",
