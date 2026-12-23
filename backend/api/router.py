@@ -1,138 +1,121 @@
-import csv
-import io
 import json
 import os
 import re
-from decimal import Decimal
-
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, Response
-from fpdf import FPDF
-from pptx import Presentation
-from pptx.enum.text import MSO_AUTO_SIZE
-
 from typing import Literal
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
-from app.optimization import save_action
-from app.analytics import DIMENSIONS, summarize
-from app.billing import MAX_BYTES, ingest, records
+
+from app import billing, edition, reports
+from app.analytics import FILTERS, analyze
+from app.importers import MAX_BYTES
 from backend.accounts import current, owner
 
 router = APIRouter()
+MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 
 
 @router.get("/health")
 def health():
-    return {"providers":["AWS","GCP","Azure"],"app":"CloudPulse","demo":os.getenv("MULTI_DEMO")=="1","status":"ok"}
+    return {"app": "CloudPulse", "edition": edition.ID, "title": edition.TITLE, "providers": edition.PROVIDERS,
+            "accent": edition.ACCENT, "demo": os.getenv("CLOUDPULSE_DEMO") == "1", "status": "ok"}
 
 
 @router.post("/upload")
-def upload(file: UploadFile, replace: bool = Form(False), user=Depends(owner)):
-    if not (file.filename or "").lower().endswith(".csv"):
-        raise HTTPException(400, "Choose a billing export CSV.")
+def upload(file: UploadFile, replace: bool = Form(False), month: str = Form(""), user=Depends(owner)):
     try:
-        return ingest(file.file.read(MAX_BYTES+1),replace)
+        return billing.ingest(file.file.read(MAX_BYTES + 1), file.filename or "upload", replace, month or None)
     except FileExistsError as exc:
-        raise HTTPException(409,str(exc))
+        raise HTTPException(409, str(exc))
     except ValueError as exc:
-        raise HTTPException(422,str(exc))
+        raise HTTPException(422, str(exc))
 
 
-def numeric(obj):
-    if isinstance(obj,Decimal):
-        return float(obj)
-    raise TypeError
+@router.get("/imports")
+def imports(user=Depends(owner)):
+    return {"imports": billing.imports()}
 
 
-def report(request: Request, user):
-    params=request.query_params
-    group=params.get("group","service")
-    start,end=params.get("start"),params.get("end")
-    if group not in DIMENSIONS or any(v and not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])",v) for v in (start,end)):
-        raise HTTPException(400,"Invalid group or date.")
-    if start and end and start>end:
-        raise HTTPException(400,"Start must be before or equal to end.")
-    filters={k:params.get(k) for k in DIMENSIONS}
-    if filters["provider"] and filters["provider"] not in ("AWS","GCP","Azure"):
-        raise HTTPException(400,"Unknown provider.")
-    rows=list(records(None if user["role"]=="owner" else set(user["projects"])))
-    data=summarize(rows,group,start,end,filters,user["role"]!="viewer",user["username"])
-    data["group"]=group
-    data["filters"]={k:v for k,v in filters.items() if v}
-    return data
+class Removal(BaseModel):
+    provider: str
+    month: str
+    source: str = ""
 
 
-@router.get("/billing")
-def billing(request: Request,user=Depends(current)):
-    return Response(json.dumps(report(request,user),default=numeric),media_type="application/json")
+@router.post("/imports/remove")
+def remove(data: Removal, user=Depends(owner)):
+    if not billing.remove(data.provider, data.month, data.source):
+        raise HTTPException(404, "That month is not imported.")
+    return {"ok": True}
+
+
+def build(request: Request, user):
+    params = request.query_params
+    try:
+        window = int(params.get("window", 6))
+        budget = float(params.get("budget") or 0)
+    except ValueError:
+        raise HTTPException(400, "Invalid window or budget.")
+    end = params.get("end") or None
+    if not 1 <= window <= 36 or not 0 <= budget <= 1e15 or (end and not MONTH.fullmatch(end)):
+        raise HTTPException(400, "Invalid window, budget or month.")
+    rows = list(billing.records(None if user["role"] == "owner" else set(user["projects"])))
+    currency = rows[0]["currency"] if rows else "USD"
+    data = analyze(rows, billing.actions(), end, window, {k: params.get(k) for k in FILTERS},
+                   user["role"] != "viewer", budget, currency)
+    return data, rows
+
+
+@router.get("/dashboard")
+def dashboard(request: Request, user=Depends(current)):
+    return build(request, user)[0]
+
+
+TYPES = {"pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "management-review"),
+         "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "engineering-actions"),
+         "pdf": ("application/pdf", "summary"), "csv": ("text/csv", "services"), "json": ("application/json", "data")}
 
 
 @router.get("/export/{kind}")
-def export(kind: str,request: Request,user=Depends(owner)):
-    data=report(request,user)
-    for key in ("opportunities","portfolio","options"):
-        data.pop(key,None)
-    cur=data["currency"]
-    if not data["groups"]:
-        raise HTTPException(404,"No matching rows.")
-    title=f"CloudPulse | {data['filters'].get('provider','All clouds')} | {data['series'][0]['name']} to {data['series'][-1]['name']}"
-    lines=[f"Net {cur} {data['total']['net']:,.2f}   |   Credits {data['total']['credits']:,.2f}",
-           "Filters: "+(", ".join(f"{k} = {v}" for k,v in data["filters"].items()) or "All usage"),
-           "Monthly net spend"]
-    lines.extend(f"{r['name']}    {r['net']:,.2f}" for r in data["series"])
-    lines.append("By "+data["group"])
-    lines.extend(f"{r['name']}    {r['net']:,.2f}" for r in data["groups"])
-    if kind=="json":
-        body=json.dumps(data,default=numeric,indent=2)
-        mime="application/json"
-    elif kind=="csv":
-        buf=io.StringIO()
-        writer=csv.writer(buf)
-        writer.writerow([data["group"],"currency","cost","credits","net","usage_by_unit"])
-        for r in data["groups"]:
-            label=r["name"]
-            if label.lstrip().startswith(("=","-","+","@")):
-                label="'"+label
-            writer.writerow([label,cur,r["cost"],r["credits"],r["net"],json.dumps(r["usage"],default=numeric)])
-        body=buf.getvalue()
-        mime="text/csv"
-    elif kind=="pdf":
-        pdf=FPDF()
-        pdf.add_page()
-        pdf.set_font("Helvetica","B",15)
-        pdf.cell(0,12,title,new_x="LMARGIN",new_y="NEXT")
-        pdf.set_font("Helvetica",size=11)
-        for line in lines:
-            pdf.multi_cell(0,7,line.encode("latin-1","replace").decode("latin-1"),new_x="LMARGIN")
-        body=bytes(pdf.output())
-        mime="application/pdf"
-    elif kind=="pptx":
-        deck=Presentation()
-        for i in range(0,len(lines),7):
-            slide=deck.slides.add_slide(deck.slide_layouts[1])
-            slide.shapes.title.text=title
-            slide.placeholders[1].text="\n".join(lines[i:i+7])
-            slide.placeholders[1].text_frame.auto_size=MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-        buf=io.BytesIO()
-        deck.save(buf)
-        body=buf.getvalue()
-        mime="application/vnd.openxmlformats-officedocument.presentationml.presentation"
+def export(kind: str, request: Request, user=Depends(owner)):
+    if kind not in TYPES:
+        raise HTTPException(404, "Unknown format")
+    data, rows = build(request, user)
+    if data["empty"]:
+        raise HTTPException(404, "No costs match this selection.")
+    company = request.query_params.get("company", "")[:80]
+    note = request.query_params.get("note", "")[:300]
+    clean = lambda s: "".join(c for c in s if c == "\n" or c.isprintable())
+    company, note = clean(company), clean(note)
+    if kind == "pptx":
+        body = reports.presentation(data, company, note, edition.TITLE)
+    elif kind == "xlsx":
+        body = reports.workbook(data, rows, company, edition.TITLE)
+    elif kind == "pdf":
+        body = reports.pdf(data, company)
+    elif kind == "csv":
+        body = reports.csv_file(data)
     else:
-        raise HTTPException(404,"Unknown format")
-    return Response(body,media_type=mime,headers={"Content-Disposition":f'attachment; filename="cloudpulse-multi.{kind}"'})
+        body = json.dumps(data, indent=2)
+    mime, name = TYPES[kind]
+    filename = f"cloudpulse-{edition.ID}-{name}-{data['end']}.{kind}"
+    return Response(body, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 class Action(BaseModel):
     item: str = Field(pattern="^[a-f0-9]{64}$")
-    status: Literal["Review", "Planned", "In progress", "Done", "Dismissed"]
+    status: Literal["Open", "Planned", "In progress", "Done", "Dismissed"]
     target: int = Field(ge=0, le=80)
-    note: str = Field(default="",max_length=500)
+    assignee: str = Field(default="", max_length=80)
+    due: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    note: str = Field(default="", max_length=500)
 
 
 @router.post("/actions")
 def actions(action: Action, request: Request, user=Depends(current)):
-    if user["role"]=="viewer":
-        raise HTTPException(403,"Analyst access required.")
-    if not any(r["item"]==action.item for r in report(request,user).get("opportunities",[])):
-        raise HTTPException(404,"Workload outside current scope.")
-    save_action(user["username"],action)
-    return {"saved":True}
+    if user["role"] == "viewer":
+        raise HTTPException(403, "Analyst access required.")
+    if not any(a["item"] == action.item for a in build(request, user)[0].get("actions", [])):
+        raise HTTPException(404, "That action is outside your current view.")
+    billing.save_action(action.item, action.status, action.target, action.assignee, action.due, action.note, user["username"])
+    return {"saved": True}

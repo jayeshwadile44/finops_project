@@ -1,4 +1,0 @@
-provider,usage_date,project,service,sku,region,team,unit,currency,quantity,cost,credits
-AWS,2025-12-01,storefront,Amazon EC2,example-instance,us-east-1,Web,hour,USD,240,120,-15
-GCP,2025-12-01,analytics,BigQuery,example-query,us-central1,Data,TiB,USD,42,210,0
-Azure,2025-12-01,identity,Virtual Machines,example-vm,eastus,Platform,hour,USD,300,155,0

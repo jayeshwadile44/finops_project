@@ -7,8 +7,7 @@ import os
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager, closing
-from app.optimization import action_db
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -16,10 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, HttpUrl, ConfigDict
 
+from app import edition
 from app.billing import project_names, workspace
 
 router = APIRouter()
-COOKIE = "cloudpulse_multi_session"
+COOKIE = f"cloudpulse_{edition.ID}_session"
 
 
 @contextmanager
@@ -184,7 +184,7 @@ def catalog():
 
 def scope(data):
     if not data.projects or not set(data.projects).issubset(catalog()):
-        raise HTTPException(422, "Select at least one available project.")
+        raise HTTPException(422, "Select at least one item from the list.")
     return json.dumps(sorted(set(data.projects)))
 
 
@@ -223,6 +223,4 @@ def revoke(username: str, user=Depends(owner)):
         if not db.execute("DELETE FROM users WHERE username=? AND role!='owner'", (username,)).rowcount:
             raise HTTPException(404, "Unknown member.")
         db.execute("DELETE FROM sessions WHERE username=?", (username,))
-        with closing(action_db()) as actions, actions:
-            actions.execute("DELETE FROM actions WHERE username=?", (username,))
     return {"ok": True}

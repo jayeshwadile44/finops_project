@@ -1,5 +1,0 @@
-ProviderName,ChargePeriodStart,BillingCurrency,ServiceName,SubAccountId,ChargeCategory,ConsumedQuantity,ConsumedUnit,BilledCost,RegionId,SkuId,Tags
-Amazon Web Services,2025-12-01T00:00:00Z,USD,Amazon EC2,storefront,Usage,240,hour,120,us-east-1,example-instance,"{""team"":""Web""}"
-Amazon Web Services,2025-12-01T00:00:00Z,USD,Amazon EC2,storefront,Credit,0,hour,-15,us-east-1,example-instance,"{""team"":""Web""}"
-Google Cloud,2025-12-01T00:00:00Z,USD,BigQuery,analytics,Usage,42,TiB,210,us-central1,example-query,"{""team"":""Data""}"
-Microsoft Azure,2025-12-01T00:00:00Z,USD,Virtual Machines,identity,Usage,300,hour,155,eastus,example-vm,"{""team"":""Platform""}"
